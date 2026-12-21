@@ -37,10 +37,14 @@ for (const z of [-1.34, 1.34])
     });
 rig.addToWorld(world);
 export const foot = new C.Body({
+  material: new C.Material({ friction: 0 }),
   mass: 75,
   shape: new C.Sphere(0.36),
   fixedRotation: true,
 });
+world.addContactMaterial(
+  new C.ContactMaterial(foot.material, world.defaultMaterial, { friction: 0 }),
+);
 export function tick(keys, walking, yaw, wet) {
   const gas = +!!keys.w - !!keys.s,
     turn = +!!keys.a - !!keys.d;

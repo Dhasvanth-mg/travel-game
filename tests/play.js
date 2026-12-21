@@ -33,7 +33,7 @@ try {
   await p.screenshot({ path: "dist/start.png" });
   await press("e");
   await p.keyboard.down("a");
-  let s = await run(65);
+  let s = await run(24);
   console.log(s.foot.position);
   assert(s.walking && s.foot.position.x < -9);
   await p.keyboard.up("a");

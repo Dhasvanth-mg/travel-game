@@ -6,7 +6,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "npm run build && node tests/play.js",
+    "test": "npm run build && node tests/terrain.js && node tests/play.js",
     "build": "node tools/build.js"
   },
   "repository": {

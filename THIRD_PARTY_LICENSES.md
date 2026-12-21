@@ -46,3 +46,4 @@ THE SOFTWARE.
  * OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
  * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
+Elevation data from U.S. Geological Survey, 3D Elevation Program (3DEP). https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
