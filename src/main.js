@@ -1,6 +1,6 @@
 import { drive } from "./drivetrain.js";
 import * as T from "three";
-import { district } from "./world";
+import { district } from "./stream";
 import { world, car, foot, rig, tick } from "./physics";
 const el = (id) => document.getElementById(id);
 const scene = new T.Scene(),
@@ -17,7 +17,8 @@ const sun = new T.DirectionalLight(0xffe4bb, 2),
   sky = new T.HemisphereLight(0xe6f6ff, 0xffdfc2, 2);
 sun.position.set(40, 60, -25);
 scene.add(sun, sky);
-district(scene);
+const stream = district(scene);
+stream(car.position);
 const body = new T.Group();
 scene.add(body);
 function part(x, y, z, w, h, d, color) {
@@ -54,7 +55,7 @@ let keys = {},
   dusk = false;
 function atmosphere() {
   scene.background = new T.Color(dusk ? 0xe39778 : 0x9acbec);
-  scene.fog = new T.Fog(scene.background, fog ? 4 : 90, fog ? 65 : 380);
+  scene.fog = new T.Fog(scene.background, fog ? 4 : 90, fog ? 65 : 180);
   sky.intensity = dusk ? 0.85 : 2;
   sun.intensity = dusk ? 1 : 2.2;
   el("status").textContent =
@@ -176,6 +177,16 @@ renderer.domElement.onpointermove = (e) => {
 let last = performance.now(),
   acc = 0;
 function frame(t) {
+  if (
+    !stream(
+      walking ? foot.position : car.position,
+      walking ? car.position : null,
+    )
+  ) {
+    last = t;
+    requestAnimationFrame(frame);
+    return;
+  }
   acc += Math.min(0.12, (t - last) / 1000);
   last = t;
   while (acc >= 1 / 90) {

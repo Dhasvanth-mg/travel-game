@@ -1,0 +1,123 @@
+import * as T from "three";
+import { installGround, size } from "./terrain";
+import { box, world } from "./physics";
+function mount(scene, tile) {
+  const group = new T.Group();
+  const map = new T.Texture(tile.bitmap);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+  for (const m of tile.meshes) {
+    const g = new T.BufferGeometry();
+    for (const name of ["position", "normal", "uv"])
+      g.setAttribute(
+        name,
+        new T.BufferAttribute(m[name], name === "uv" ? 2 : 3),
+      );
+    if (m.index) g.setIndex(new T.BufferAttribute(m.index, 1));
+    // ImageBitmap uploads ignore WebGL flipY.
+    if (m.color === null) {
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    }
+    group.add(
+      new T.Mesh(
+        g,
+        new T.MeshStandardMaterial(
+          m.color === null ? { map } : { color: m.color },
+        ),
+      ),
+    );
+  }
+  const bodies = tile.boxes.map((args) => box(...args));
+  scene.add(group);
+  return () => {
+    scene.remove(group);
+    for (const mesh of group.children) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    map.dispose();
+    tile.bitmap.close();
+    for (const body of bodies) world.removeBody(body);
+  };
+}
+export function district(scene) {
+  installGround(world);
+  const url = URL.createObjectURL(
+    new Blob([TILE_SOURCE], { type: "text/javascript" }),
+  );
+  const worker = new Worker(url);
+  URL.revokeObjectURL(url);
+  const live = new Map(),
+    display = document.getElementById("stream");
+  let desired = new Map(),
+    busy = false,
+    created = 0,
+    removed = 0,
+    signature = "";
+  function pump() {
+    const missing = [...desired.keys()].filter((k) => !live.has(k));
+    const next = missing[0];
+    if (!busy && next) {
+      busy = true;
+      worker.postMessage(next);
+    }
+    display.textContent =
+      "Offline · " +
+      live.size +
+      " tiles · " +
+      (missing.length ? "Generating " + missing.length : "Ready");
+    display.dataset.generated = created;
+    display.dataset.evicted = removed;
+    display.dataset.ready = !missing.length;
+    display.dataset.keys = [...live.keys()].join(";");
+  }
+  worker.onerror = (e) => {
+    display.textContent = "Tile generation failed";
+    console.error(e.message);
+  };
+  worker.onmessage = ({ data }) => {
+    busy = false;
+    if (desired.has(data.key)) {
+      live.set(data.key, mount(scene, data));
+      created++;
+    } else data.bitmap.close();
+    pump();
+  };
+  return (player, parked) => {
+    const centers = [player, parked]
+      .filter(Boolean)
+      .map(({ x, z }) => [Math.floor(x / size), Math.floor(z / size)]);
+    const id = JSON.stringify(centers);
+    if (id !== signature) {
+      signature = id;
+      desired = new Map();
+      for (let r = 0; r <= 2; r++)
+        for (const [i, j] of centers) {
+          if (
+            r === 2 &&
+            centers.length > 1 &&
+            i === centers[1][0] &&
+            j === centers[1][1] &&
+            (i !== centers[0][0] || j !== centers[0][1])
+          )
+            continue;
+          for (let x = i - r; x <= i + r; x++)
+            for (let z = j - r; z <= j + r; z++) {
+              const key = x + "," + z;
+              if (x >= -6 && x < 6 && z >= -6 && z < 6 && !desired.has(key))
+                desired.set(key, r);
+            }
+        }
+      for (const [key, dispose] of live)
+        if (!desired.has(key)) {
+          dispose();
+          live.delete(key);
+          removed++;
+        }
+      pump();
+    }
+    return [...desired].every(([key, r]) => r > 1 || live.has(key));
+  };
+}

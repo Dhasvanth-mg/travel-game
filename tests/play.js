@@ -20,6 +20,9 @@ try {
     window.requestAnimationFrame = (f) => (window.step = f);
   });
   await p.goto(pathToFileURL("dist/index.html").href);
+  const ready = () =>
+    p.waitForSelector('#stream[data-ready="true"]', { timeout: 15000 });
+  await ready();
   const press = (k) => p.keyboard.press(k);
   async function run(n) {
     await p.evaluate((n) => {

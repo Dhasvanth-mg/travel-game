@@ -1,8 +1,8 @@
-import { ground, elevation } from "../src/terrain.js";
+import { ground, elevation, installGround } from "../src/terrain.js";
 import * as C from "cannon-es";
 import assert from "node:assert/strict";
 const world = new C.World();
-const surface = ground(world);
+installGround(world);
 assert.equal(elevation(0, 0), 0);
 for (const [x, z] of [
   [32.1, 106.4],
@@ -15,4 +15,15 @@ for (const [x, z] of [
   );
   assert(Math.abs(hit.hitPointWorld.y - elevation(x, z)) < 0.001);
 }
-assert.equal(surface.index.count, 86400);
+for (let x = -600; x < 500; x += 100) {
+  const a = ground(x, 0),
+    b = ground(x + 100, 0);
+  assert.equal(a.index.count, 600);
+  for (let j = 0; j < 11; j++)
+    for (const attr of ["position", "normal"]) {
+      const l = a.attributes[attr],
+        r = b.attributes[attr];
+      for (let c = 0; c < 3; c++)
+        assert.equal(l.getComponent(j * 11 + 10, c), r.getComponent(j * 11, c));
+    }
+}
