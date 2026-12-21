@@ -2,18 +2,24 @@ import { ground, elevation, installGround } from "../src/terrain.js";
 import * as C from "cannon-es";
 import assert from "node:assert/strict";
 const world = new C.World();
-installGround(world);
+
 assert.equal(elevation(0, 0), 0);
 for (const [x, z] of [
+  [24032.1, -17006.4],
+  [-1210.1, 634.5],
+  [-599.9, 600.1],
   [32.1, 106.4],
   [-182.4, -154.8],
   [330.8, -301.3],
 ]) {
+  const u = Math.floor(x / 100) * 100,
+    v = Math.floor(z / 100) * 100;
+  installGround(world, u, v, ground(u, v).attributes.position.array);
   const hit = new C.RaycastResult();
   assert(
     world.raycastClosest(new C.Vec3(x, 70, z), new C.Vec3(x, -70, z), {}, hit),
   );
-  assert(Math.abs(hit.hitPointWorld.y - elevation(x, z)) < 0.001);
+  assert(Math.abs(hit.hitPointWorld.y - elevation(x, z)) < 0.05);
 }
 for (let x = -600; x < 500; x += 100) {
   const a = ground(x, 0),

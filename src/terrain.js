@@ -2,15 +2,39 @@ import * as C from "cannon-es";
 import * as T from "three";
 import terrain from "../data/terrain.json" with { type: "json" };
 const field = new C.Heightfield(terrain.grid, { elementSize: 10 });
-export const elevation = (x, z) => field.getHeightAt(x + 600, 600 - z, true);
-export function installGround(world) {
+
+export function elevation(x, z) {
+  const distance = Math.max(Math.abs(x), Math.abs(z));
+  const edge = field.getHeightAt(
+    600 + Math.max(-600, Math.min(x, 600)),
+    600 - Math.max(-600, Math.min(z, 600)),
+    true,
+  );
+  if (distance <= 600) return edge;
+  const t = Math.min(1, (distance - 600) / 600);
+  const hills =
+    12 * Math.sin(x / 370) +
+    18 * Math.sin(z / 510) +
+    6 * Math.sin((x + z) / 240) +
+    3 * Math.cos((x - z) / 130);
+  return edge + (hills - edge) * t * t * (3 - 2 * t);
+}
+export function installGround(world, x, z, heights) {
+  const grid = Array.from({ length: 11 }, (_, i) =>
+    Array.from({ length: 11 }, (_, j) =>
+      heights
+        ? heights[((10 - j) * 11 + i) * 3 + 1]
+        : elevation(x + i * 10, z + 100 - j * 10),
+    ),
+  );
   const body = new C.Body({
     material: world.defaultMaterial,
-    shape: field,
-    position: new C.Vec3(-600, 0, 600),
+    shape: new C.Heightfield(grid, { elementSize: 10 }),
+    position: new C.Vec3(x, 0, z + 100),
   });
   body.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(body);
+  return body;
 }
 export const size = 100;
 export function ground(x, z) {

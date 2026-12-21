@@ -30,6 +30,8 @@ function mount(scene, tile) {
     );
   }
   const bodies = tile.boxes.map((args) => box(...args));
+  const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
+  bodies.push(installGround(world, x, z, tile.meshes[0].position));
   scene.add(group);
   return () => {
     scene.remove(group);
@@ -43,7 +45,6 @@ function mount(scene, tile) {
   };
 }
 export function district(scene) {
-  installGround(world);
   const url = URL.createObjectURL(
     new Blob([TILE_SOURCE], { type: "text/javascript" }),
   );
@@ -95,6 +96,12 @@ export function district(scene) {
       : Math.floor(value / size);
   }
   return (player, parked) => {
+    document.querySelector("header small").textContent =
+      Math.max(Math.abs(player.x), Math.abs(player.z)) > 600
+        ? "PROCEDURAL � " +
+          (Math.hypot(player.x, player.z) / 1000).toFixed(2) +
+          " KM"
+        : "PA / STATE COLLEGE";
     const centers = [player, parked]
       .filter(Boolean)
       .map(({ x, z }, i) => [
@@ -112,8 +119,7 @@ export function district(scene) {
           for (let x = i - r; x <= i + r; x++)
             for (let z = j - r; z <= j + r; z++) {
               const key = x + "," + z;
-              if (x >= -6 && x < 6 && z >= -6 && z < 6 && !desired.has(key))
-                desired.set(key, r);
+              if (!desired.has(key)) desired.set(key, r);
             }
         }
       for (const [key, dispose] of live)

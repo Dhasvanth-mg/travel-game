@@ -31,15 +31,50 @@ export function generate(key) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x, y, z), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
-  for (let side of [-575, 575])
-    for (let t = -570; t <= 570; t += 20) {
-      for (let [x, z, w, d] of [
-        [side, t, 1, 20],
-        [t, side, 20, 1],
-      ])
-        if (keyAt(x, z) === key)
-          slab(x, elevation(x, z), z, w, 5, d, 0x96948a, 0, true);
+  const segments = [...roads];
+  if (Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
+    for (let i = -1; i <= 1; i++) {
+      const u = x + i * 100,
+        v = z + i * 100;
+      if (u % 300 === 0 && Math.max(Math.abs(u), Math.abs(z + 50)) >= 450)
+        segments.push([
+          [u, z - 10],
+          [u, z + 110],
+        ]);
+      if (v % 300 === 0 && Math.max(Math.abs(v), Math.abs(x + 50)) >= 450)
+        segments.push([
+          [x - 10, v],
+          [x + 110, v],
+        ]);
     }
+  }
+  if (Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 600) {
+    let seed = Math.imul(x / 100, 73856093) ^ Math.imul(z / 100, 19349663);
+    const random = () =>
+      ((seed = Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 9; i++) {
+      const u = x + 16 + 34 * (i % 3) + random() * 6,
+        v = z + 16 + 34 * Math.floor(i / 3) + random() * 6;
+      const y = elevation(u, v);
+      if (random() < 0.15) {
+        const h = 3 + Math.floor(random() * 3) * 3;
+        slab(u, y + h / 2 - 1, v, 14, h + 2, 11, 0xc9ac8a, 0, true);
+        slab(u, y + h, v, 15, 0.6, 12, 0x534943);
+        for (let s of [-1, 1])
+          slab(u, y + 1.7, v + s * 5.51, 9, 1.1, 0.1, 0x384d58);
+      } else if (random() < 0.65) {
+        slab(u, y + 1, v, 0.55, 4, 0.55, 0x624331, 0, true);
+        add(
+          new T.ConeGeometry(2 + random() * 2, 6 + random() * 4, 7).translate(
+            u,
+            y + 5,
+            v,
+          ),
+          i % 2 ? 0x386148 : 0x57794c,
+        );
+      }
+    }
+  }
   (lots.get(key) ?? []).forEach(({ pts, i }) => {
     const levels = pts.map(([x, z]) => elevation(x, z)),
       base = Math.min(...levels) - 1,
@@ -102,7 +137,7 @@ export function generate(key) {
   }
   pack(ground(x, z), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
-  return { key, boxes, meshes, bitmap: pavement(roads, x, z) };
+  return { key, boxes, meshes, bitmap: pavement(segments, x, z) };
 }
 self.onmessage = ({ data: key }) => {
   const tile = generate(key);
