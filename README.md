@@ -16,3 +16,9 @@ See docs/ARCHITECTURE.md and docs/spec.md for decisions and the full roadmap. Ke
 
 Regenerate the elevation fixture with python tools/terrain.py and Pillow. The 1.2 km square uses USGS 3DEP elevations relative to the spawn elevation of 347.94 m. The spawn pad is graded for the pavilion. Road lines are rasterized onto the same terrain used by wheel rays. No bridge decks or grade separation yet. Reset with R if an old flat-world save places the car underground.
 
+
+## Real-time generation
+
+Drive forward from spawn and watch the tile count in the upper left. A local Web Worker builds terrain triangles, road textures, buildings and wall descriptions as you move. Chrome runs the worker directly from the offline bundle. The installed 1.2 km district has 144 possible 100 m tiles. A driver normally keeps 25 active, fewer near the edge. Walking also keeps a small area around the parked vehicle active. Leaving the district is still limited by the boundary.
+
+Run npm run test:live for an offline Chrome drive using normal animation frames. The regular npm test suite also forces a longer trip, respawns, and checks that the regenerated pavilion counter stops the pedestrian.

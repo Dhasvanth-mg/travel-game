@@ -85,24 +85,30 @@ export function district(scene) {
     } else data.bitmap.close();
     pump();
   };
+  let previous = [];
+  // Avoid rebuilding entire rows when suspension jitter crosses a grid line.
+  function cell(value, old) {
+    return old !== undefined &&
+      value >= old * size - 5 &&
+      value < (old + 1) * size + 5
+      ? old
+      : Math.floor(value / size);
+  }
   return (player, parked) => {
     const centers = [player, parked]
       .filter(Boolean)
-      .map(({ x, z }) => [Math.floor(x / size), Math.floor(z / size)]);
+      .map(({ x, z }, i) => [
+        cell(x, previous[i]?.[0]),
+        cell(z, previous[i]?.[1]),
+      ]);
+    previous = centers;
     const id = JSON.stringify(centers);
     if (id !== signature) {
       signature = id;
       desired = new Map();
       for (let r = 0; r <= 2; r++)
-        for (const [i, j] of centers) {
-          if (
-            r === 2 &&
-            centers.length > 1 &&
-            i === centers[1][0] &&
-            j === centers[1][1] &&
-            (i !== centers[0][0] || j !== centers[0][1])
-          )
-            continue;
+        for (const [index, [i, j]] of centers.entries()) {
+          if (index === 1 && r === 2) continue;
           for (let x = i - r; x <= i + r; x++)
             for (let z = j - r; z <= j + r; z++) {
               const key = x + "," + z;

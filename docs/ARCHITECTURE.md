@@ -6,3 +6,9 @@ Python converts OSM ways to a small metric fixture. East is X, south Z and up Y.
 
 # Delivery order
 First run the tracker gate in State College. Next add elevation, tile seams and streaming benchmarks, then vehicle components and better floor plans. Follow spec.md sections 36 and 38 for subsequent subsystem gates. Require a disconnected browser launch, 10 m of powered travel, a wall stopping motion and position restoration within 0.2 m before expanding.
+
+## District streaming
+
+The terrain heightfield stays resident for uninterrupted wheel contact. A worker indexes each footprint by bounding box center and owns the raw road and building fixture. Each requested tile returns transferable vertex buffers, a road bitmap and box descriptions. Terrain triangles use district coordinates and shared edge samples. A five metre margin prevents repeated eviction at grid lines.
+
+The main thread prioritizes the inner nine tiles before the outer ring. A missing inner tile pauses simulation until contacts are installed. Late results outside the requested area are discarded. Eviction removes bodies and releases geometries, materials and bitmaps. This fixed grid has no distant level of detail or cross-region loading yet.

@@ -57,6 +57,33 @@ try {
   s = await run(26);
   console.log(s.car.position);
   assert(s.car.position.z < -10);
+  const stats = () => p.locator("#stream").evaluate((e) => ({ ...e.dataset }));
+  for (let i = 0; i < 10; i++) {
+    s = await run(12);
+    await ready();
+
+    if (s.car.position.z < -220) break;
+  }
+  await p.keyboard.up("w");
+  const away = await stats();
+  assert(s.car.position.z < -200);
+  assert(!away.keys.split(";").includes("-1,0"));
+  assert(+away.evicted > 0 && +away.generated - Number(away.evicted) === 25);
+  await press("r");
+  await run(1);
+  await ready();
+  await run(4);
+  await ready();
+  const back = await stats();
+  assert(
+    back.keys.split(";").includes("-1,0") && +back.generated > +away.generated,
+  );
+  await press("e");
+  await p.keyboard.down("a");
+  const contact = await run(35);
+  await p.keyboard.up("a");
+  console.log("Regenerated pavilion counter", contact.foot.position.x);
+  assert(contact.foot.position.x < -14 && contact.foot.position.x > -14.5);
   execFileSync("python", ["tests/tone.py"]);
   await p.setInputFiles("#tracks", os.tmpdir() + "/travel-tone.wav");
   await p.waitForFunction(

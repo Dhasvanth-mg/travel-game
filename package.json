@@ -7,7 +7,8 @@
   },
   "scripts": {
     "test": "npm run build && node tests/drive.js && node tests/terrain.js && node tests/play.js",
-    "build": "node tools/build.js"
+    "build": "node tools/build.js",
+    "test:live": "npm run build && node tests/realtime.js"
   },
   "repository": {
     "type": "git",
