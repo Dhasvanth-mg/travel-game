@@ -1,0 +1,8 @@
+# Local simulation design
+
+The empty repository has no existing engine constraints. Godot is the preferred native migration candidate for its open source scene editor and Windows exports. Unreal offers strong large world tooling at higher editor and asset cost. Unity offers mature vehicle tooling with proprietary dependencies. A native C++ renderer and physics integration gives control over streaming but requires building the editor and asset pipeline. For the first district choose bundled Three.js and cannon-es. Both run locally with no installer, support procedural meshes and fixed step suspension physics and allow automated disconnected tests. This decision covers one district only. Compare frame times and memory against Godot before extending to streaming. Target 33 ms per frame on the 4 GB RTX 3050. About 156 GB free rules out a planet of high resolution imagery.
+
+Python converts OSM ways to a small metric fixture. East is X, south Z and up Y. Keep the geographic origin outside physics so later tiles can rebase. Static geometry feeds both rendering and contacts. Separate the vehicle solver from input and rendering. Save dynamic state independently of the region. Avoid remote tiles, music and user scripts. For future relief evaluate USGS 3DEP and record provenance per tile before shipping.
+
+# Delivery order
+First run the tracker gate in State College. Next add elevation, tile seams and streaming benchmarks, then vehicle components and better floor plans. Follow spec.md sections 36 and 38 for subsequent subsystem gates. Require a disconnected browser launch, 10 m of powered travel, a wall stopping motion and position restoration within 0.2 m before expanding.

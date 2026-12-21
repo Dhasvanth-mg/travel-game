@@ -1,0 +1,1 @@
+Update docs/feature-tracker.md before implementation for every request including follow-ups with scope, status, acceptance and remaining work. Update before responding with implementation, verification, limitations and outstanding work. Preserve unfinished requests and distinguish built from verified.
