@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8" /><title>
+  Travel Game | State College
+</title>
+<style>
+  body {
+    margin: 0;
+    background: #14232a;
+    color: white;
+    font: 14px system-ui;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+  }
+  header,
+  footer,
+  aside {
+    position: absolute;
+    background: #0c1b22e8;
+    padding: 14px 20px;
+    border-radius: 9px;
+    left: 24px;
+  }
+  header {
+    top: 24px;
+    border-left: 4px solid #ffae51;
+  }
+  b {
+    font-size: 21px;
+  }
+  small {
+    color: #ffbf77;
+    letter-spacing: 2px;
+  }
+  footer {
+    bottom: 24px;
+    line-height: 1.9;
+  }
+  aside {
+    right: 24px;
+    left: auto;
+    bottom: 24px;
+    text-align: right;
+  }
+  input {
+    width: 190px;
+  }
+  a {
+    color: #cee0df;
+  }
+  #msg {
+    color: #ffc483;
+  }
+</style>
+<header>
+  <small>PA &nbsp; / &nbsp; STATE COLLEGE</small><br /><b id="speed"></b>
+  <div id="status"></div>
+</header>
+<footer>
+  W S &nbsp; Move &nbsp; · &nbsp; A D &nbsp; Steer / strafe &nbsp; · &nbsp;
+  Space &nbsp; Brake &nbsp; · &nbsp; E &nbsp; Enter / exit<br />
+  Drag to look &nbsp; · &nbsp; R &nbsp; Respawn &nbsp; · &nbsp; T &nbsp; Time
+  &nbsp; · &nbsp; F &nbsp; Fog &nbsp; · &nbsp; K / L &nbsp; Save / load
+  <div id="msg">
+    West College Ave · Walk left from spawn to the orange doorway
+  </div>
+</footer>
+<aside>
+  M &nbsp; Radio &nbsp;
+  <input type="file" accept="audio/*" multiple id="tracks" /><br /><span
+    id="radio"
+    >Choose local tracks</span
+  ><br /><a href="THIRD_PARTY_LICENSES.md"
+    >© OpenStreetMap contributors · ODbL</a
+  >
+</aside>
+<script src="game.js"></script>

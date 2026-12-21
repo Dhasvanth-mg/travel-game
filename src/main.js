@@ -1,0 +1,208 @@
+import * as T from "three";
+import { district } from "./world";
+import { world, car, foot, rig, tick } from "./physics";
+const el = (id) => document.getElementById(id);
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(65, 1, 0.06, 1200),
+  renderer = new T.WebGLRenderer({ antialias: true });
+document.body.append(renderer.domElement);
+onresize = () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+};
+onresize();
+const sun = new T.DirectionalLight(0xffe4bb, 2),
+  sky = new T.HemisphereLight(0xe6f6ff, 0xffdfc2, 2);
+sun.position.set(40, 60, -25);
+scene.add(sun, sky);
+district(scene);
+const body = new T.Group();
+scene.add(body);
+function part(x, y, z, w, h, d, color) {
+  const m = new T.Mesh(
+    new T.BoxGeometry(w, h, d),
+    new T.MeshStandardMaterial({ color }),
+  );
+  m.position.set(x, y, z);
+  body.add(m);
+}
+part(0, 0, 0, 1.84, 0.58, 4.2, 0xde5429);
+part(0, 0.54, 0.18, 1.59, 0.53, 2.52, 0x203747);
+part(0, 0.83, 0.18, 1.65, 0.09, 2.6, 0xf37536);
+part(0, -0.18, 2.11, 1.86, 0.15, 0.09, 0x22282c);
+part(0, 0, 2.11, 0.42, 0.15, 0.04, 0xffedc7);
+for (let s of [-1, 1]) {
+  part(s * 0.68, 0.13, 2.11, 0.42, 0.14, 0.04, 0xb01010);
+  part(s * 0.68, 0.13, -2.11, 0.42, 0.14, 0.04, 0xffefc4);
+  for (let z of [-1, 0.3, 1.4])
+    part(s * 0.8, 0.53, z, 0.06, 0.55, 0.09, 0xd85626);
+}
+const wheels = rig.wheelInfos.map(() => {
+  let m = new T.Mesh(
+    new T.CylinderGeometry(0.34, 0.34, 0.24, 20).rotateZ(Math.PI / 2),
+    new T.MeshStandardMaterial({ color: 0x181922 }),
+  );
+  scene.add(m);
+  return m;
+});
+let keys = {},
+  walking = false,
+  yaw = 0,
+  fog = false,
+  dusk = false;
+function atmosphere() {
+  scene.background = new T.Color(dusk ? 0xe39778 : 0x9acbec);
+  scene.fog = new T.Fog(scene.background, fog ? 4 : 90, fog ? 65 : 380);
+  sky.intensity = dusk ? 0.85 : 2;
+  sun.intensity = dusk ? 1 : 2.2;
+  el("status").textContent =
+    (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
+}
+atmosphere();
+const audio = new Audio();
+let tracks = [],
+  index = 0;
+function play() {
+  audio.src = tracks[index].url;
+  audio
+    .play()
+    .then(() => (el("radio").textContent = tracks[index].name))
+    .catch(() => (el("radio").textContent = "Playback unavailable"));
+}
+el("tracks").onchange = (e) => {
+  audio.pause();
+  tracks.forEach((t) => URL.revokeObjectURL(t.url));
+  tracks = Array.from(e.target.files, (f) => ({
+    url: URL.createObjectURL(f),
+    name: f.name,
+  }));
+  index = 0;
+  if (tracks.length) play();
+  e.target.blur();
+};
+audio.onended = () => {
+  index = (index + 1) % tracks.length;
+  play();
+};
+const message = (t) => (el("msg").textContent = t);
+function mode(on) {
+  if (on !== walking) {
+    if (on) world.addBody(foot);
+    else world.removeBody(foot);
+  }
+  walking = on;
+}
+function restore(s) {
+  mode(s.walking);
+  for (const [b, state] of [
+    [car, s.car],
+    [foot, s.foot],
+  ]) {
+    for (let k of ["position", "velocity", "angularVelocity", "quaternion"])
+      b[k].copy(state[k]);
+    b.aabbNeedsUpdate = true;
+  }
+  ({ yaw, dusk, fog } = s);
+  atmosphere();
+}
+const state = (b) => ({
+  position: b.position,
+  velocity: b.velocity,
+  angularVelocity: b.angularVelocity,
+  quaternion: b.quaternion,
+});
+const snapshot = () =>
+  JSON.stringify({
+    walking,
+    yaw,
+    dusk,
+    fog,
+    car: state(car),
+    foot: state(foot),
+  });
+const initial = snapshot();
+onkeydown = (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (e.repeat) return;
+  if (k === "e") {
+    if (walking) {
+      if (foot.position.distanceTo(car.position) < 3.3) {
+        mode(false);
+        yaw = 0;
+        message("Driving");
+      } else message("Move closer to the car");
+    } else if (car.velocity.length() < 1) {
+      car.pointToWorldFrame({ x: -1.8, y: 0.15, z: 0 }, foot.position);
+      foot.velocity.setZero();
+      yaw = new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
+      mode(true);
+      message("On foot · Drag to look");
+    } else message("Stop before exiting");
+  }
+  if (k === "m" && tracks.length) {
+    if (audio.paused) audio.play();
+    else audio.pause();
+  }
+  if (k === "f") fog = !fog;
+  if (k === "t") dusk = !dusk;
+  if (k === "r") {
+    restore(JSON.parse(initial));
+    message("West College Ave");
+  }
+  try {
+    if (k === "k") {
+      localStorage.setItem("district1", snapshot());
+      message("Saved");
+    }
+    if (k === "l") {
+      restore(JSON.parse(localStorage.getItem("district1")));
+      message("Loaded");
+    }
+  } catch {
+    message("Save unavailable");
+  }
+  atmosphere();
+};
+onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
+onblur = () => (keys = {});
+renderer.domElement.onpointermove = (e) => {
+  if (e.buttons === 1) yaw -= e.movementX * 0.005;
+};
+let last = performance.now(),
+  acc = 0;
+function frame(t) {
+  acc += Math.min(0.12, (t - last) / 1000);
+  last = t;
+  while (acc >= 1 / 90) {
+    tick(keys, walking, yaw, fog);
+    acc -= 1 / 90;
+  }
+  body.position.copy(car.position);
+  body.quaternion.copy(car.quaternion);
+  wheels.forEach((m, i) => {
+    rig.updateWheelTransform(i);
+    let w = rig.wheelInfos[i].worldTransform;
+    m.position.copy(w.position);
+    m.quaternion.copy(w.quaternion);
+  });
+  if (walking) {
+    camera.position.copy(foot.position);
+    camera.position.y += 1.29;
+    camera.rotation.set(0, yaw, 0, "YXZ");
+  } else {
+    const angle =
+      yaw + new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
+    camera.position
+      .set(7 * Math.sin(angle), 3, 7 * Math.cos(angle))
+      .add(body.position);
+    camera.lookAt(body.position.x, body.position.y + 0.65, body.position.z);
+  }
+  el("speed").textContent = walking
+    ? "On foot"
+    : Math.round(car.velocity.length() * 3.6) + " km/h";
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

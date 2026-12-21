@@ -1,0 +1,62 @@
+import * as C from "cannon-es";
+const V = C.Vec3;
+export const world = new C.World({ gravity: new V(0, -9.81, 0) });
+world.broadphase = new C.SAPBroadphase(world);
+export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
+  const b = new C.Body({
+    mass,
+    position: new V(x, y, z),
+    shape: new C.Box(new V(w / 2, h / 2, d / 2)),
+  });
+  b.quaternion.setFromAxisAngle(new V(0, 1, 0), angle);
+  world.addBody(b);
+  return b;
+}
+export const car = box(0, 1, 0, 1.84, 0.78, 4.2, 0, 1200);
+car.linearDamping = 0.09;
+export const rig = new C.RaycastVehicle({
+  chassisBody: car,
+  indexRightAxis: 0,
+  indexUpAxis: 1,
+  indexForwardAxis: 2,
+});
+world.removeBody(car);
+for (const z of [-1.34, 1.34])
+  for (const x of [-0.86, 0.86])
+    rig.addWheel({
+      radius: 0.34,
+      directionLocal: new V(0, -1, 0),
+      axleLocal: new V(1, 0, 0),
+      chassisConnectionPointLocal: new V(x, 0, z),
+      suspensionRestLength: 0.4,
+      suspensionStiffness: 35,
+      dampingCompression: 4,
+      dampingRelaxation: 5,
+      frictionSlip: 2,
+      rollInfluence: 0.08,
+    });
+rig.addToWorld(world);
+export const foot = new C.Body({
+  mass: 75,
+  shape: new C.Sphere(0.36),
+  fixedRotation: true,
+});
+export function tick(keys, walking, yaw, wet) {
+  const gas = +!!keys.w - !!keys.s,
+    turn = +!!keys.a - !!keys.d;
+  if (walking) {
+    foot.velocity.x = -4 * (Math.sin(yaw) * gas + Math.cos(yaw) * turn);
+    foot.velocity.z = 4 * (Math.sin(yaw) * turn - Math.cos(yaw) * gas);
+  }
+  for (let i = 0; i < 4; i++) {
+    rig.wheelInfos[i].frictionSlip = wet ? 1 : 2;
+    rig.setBrake(walking || keys[" "] ? 35 : 0, i);
+    rig.applyEngineForce(walking ? 0 : gas * 1450, i);
+    if (i < 2)
+      rig.setSteeringValue(
+        walking ? 0 : (turn * 0.48) / (1 + car.velocity.length() * 0.07),
+        i,
+      );
+  }
+  world.step(1 / 90);
+}
