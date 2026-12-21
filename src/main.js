@@ -1,3 +1,4 @@
+import { drive } from "./drivetrain.js";
 import * as T from "three";
 import { district } from "./world";
 import { world, car, foot, rig, tick } from "./physics";
@@ -95,6 +96,7 @@ function mode(on) {
 }
 function restore(s) {
   mode(s.walking);
+  Object.assign(drive, s.drive ?? { gear: 1, rpm: 850, angle: 0 });
   for (const [b, state] of [
     [car, s.car],
     [foot, s.foot],
@@ -120,6 +122,7 @@ const snapshot = () =>
     fog,
     car: state(car),
     foot: state(foot),
+    drive,
   });
 const initial = snapshot();
 onkeydown = (e) => {
@@ -201,7 +204,12 @@ function frame(t) {
   }
   el("speed").textContent = walking
     ? "On foot"
-    : Math.round(car.velocity.length() * 3.6) + " km/h";
+    : Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6) +
+      " km/h � " +
+      (drive.gear < 0 ? "R" : "D" + drive.gear) +
+      " � " +
+      Math.round(drive.rpm) +
+      " rpm";
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

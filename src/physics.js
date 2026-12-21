@@ -1,3 +1,4 @@
+import { spec, drive, transmission } from "./drivetrain.js";
 import * as C from "cannon-es";
 const V = C.Vec3;
 export const world = new C.World({ gravity: new V(0, -9.81, 0) });
@@ -24,7 +25,7 @@ world.removeBody(car);
 for (const z of [-1.34, 1.34])
   for (const x of [-0.86, 0.86])
     rig.addWheel({
-      radius: 0.34,
+      radius: spec.radius,
       directionLocal: new V(0, -1, 0),
       axleLocal: new V(1, 0, 0),
       chassisConnectionPointLocal: new V(x, 0, z),
@@ -52,15 +53,20 @@ export function tick(keys, walking, yaw, wet) {
     foot.velocity.x = -4 * (Math.sin(yaw) * gas + Math.cos(yaw) * turn);
     foot.velocity.z = 4 * (Math.sin(yaw) * turn - Math.cos(yaw) * gas);
   }
+
+  const speed = -car.vectorToLocalFrame(car.velocity).z;
+  const { braking, force } = transmission(
+    speed,
+    walking ? 0 : gas,
+    walking ? 0 : turn,
+    walking || keys[" "],
+    1 / 90,
+  );
   for (let i = 0; i < 4; i++) {
     rig.wheelInfos[i].frictionSlip = wet ? 1 : 2;
-    rig.setBrake(walking || keys[" "] ? 35 : 0, i);
-    rig.applyEngineForce(walking ? 0 : gas * 1450, i);
-    if (i < 2)
-      rig.setSteeringValue(
-        walking ? 0 : (turn * 0.48) / (1 + car.velocity.length() * 0.07),
-        i,
-      );
+    rig.setBrake(braking ? 35 : 0, i);
+    rig.applyEngineForce(force / 4, i);
+    if (i < 2) rig.setSteeringValue(drive.angle, i);
   }
   world.step(1 / 90);
 }

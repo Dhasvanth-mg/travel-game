@@ -10,8 +10,9 @@ The small derived fixture uses OpenStreetMap ways from https://api.openstreetmap
 
 ## Scope
 
-The car uses four suspension rays with tire impulses at 90 Hz, constant drive force and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district has 10 m terrain sampling, approximate widths, invented heights and a perimeter barrier. There is no elevation streaming, detailed drivetrain, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
+The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district has 10 m terrain sampling, approximate widths, invented heights and a perimeter barrier. There is no elevation streaming, clutch or differential model, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
 
 See docs/ARCHITECTURE.md and docs/spec.md for decisions and the full roadmap. Keep regional caches outside Git, document new data rights and run the offline tests before contributing.
 
 Regenerate the elevation fixture with python tools/terrain.py and Pillow. The 1.2 km square uses USGS 3DEP elevations relative to the spawn elevation of 347.94 m. The spawn pad is graded for the pavilion. Road lines are rasterized onto the same terrain used by wheel rays. No bridge decks or grade separation yet. Reset with R if an old flat-world save places the car underground.
+
