@@ -64,6 +64,24 @@ try {
       .evaluate((e) => e.dataset.keys.split(";").length),
     25,
   );
+  await p.goto(pathToFileURL("dist/live.html").href);
+  await ready();
+  await p.keyboard.press("k");
+  await p.evaluate(
+    (y) => {
+      const s = JSON.parse(localStorage.district1);
+      s.car.position = { x: 0, y, z: -1250 };
+      localStorage.district1 = JSON.stringify(s);
+    },
+    elevation(0, -1250) + 1,
+  );
+  await p.keyboard.press("l");
+  await run(1);
+  await run(2);
+  assert.equal(
+    await p.locator("#stream").getAttribute("data-source"),
+    "fallback",
+  );
 } finally {
   await browser.close();
 }

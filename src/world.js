@@ -1,3 +1,4 @@
+import { streets } from "./geography.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import data from "../data/downtown.json" with { type: "json" };
@@ -18,7 +19,7 @@ data.blocks.forEach((b, i) => {
   if (!lots.has(key)) lots.set(key, []);
   lots.get(key).push({ pts, i });
 });
-export function generate(key) {
+export function generate(key, geo) {
   const [x, z] = key.split(",").map((n) => Number(n) * size);
   const boxes = [];
   const box = (...args) => boxes.push(args);
@@ -31,8 +32,8 @@ export function generate(key) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x, y, z), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
-  const segments = [...roads];
-  if (Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
+  const segments = geo?.roads ?? [...roads];
+  if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
     for (let i = -1; i <= 1; i++) {
       const u = x + i * 100,
         v = z + i * 100;
@@ -48,7 +49,7 @@ export function generate(key) {
         ]);
     }
   }
-  if (Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 600) {
+  if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 600) {
     let seed = Math.imul(x / 100, 73856093) ^ Math.imul(z / 100, 19349663);
     const random = () =>
       ((seed = Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
@@ -75,10 +76,10 @@ export function generate(key) {
       }
     }
   }
-  (lots.get(key) ?? []).forEach(({ pts, i }) => {
+  (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height }) => {
     const levels = pts.map(([x, z]) => elevation(x, z)),
       base = Math.min(...levels) - 1,
-      h = 6 + (i % 5) * 3 + Math.max(...levels) - base;
+      h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
     const shape = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)));
     add(
       new T.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false })
@@ -139,8 +140,28 @@ export function generate(key) {
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   return { key, boxes, meshes, bitmap: pavement(segments, x, z) };
 }
-self.onmessage = ({ data: key }) => {
-  const tile = generate(key);
+self.onmessage = async ({ data: { key, online } }) => {
+  const [x, z] = key.split(",").map((v) => Number(v) * size);
+  const outside = Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 200;
+  let geo = online && outside ? await streets(x, z) : null;
+  let tile;
+  try {
+    tile = generate(key, geo);
+  } catch (error) {
+    if (!geo) throw error;
+    geo = null;
+    tile = generate(key, null);
+    console.warn(error.message);
+  }
+  tile.source = geo
+    ? "map"
+    : outside && online
+      ? "fallback"
+      : Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 400
+        ? "procedural"
+        : "local";
+  tile.features = geo ? geo.roads.length + geo.blocks.length : 0;
+
   const buffers = tile.meshes.flatMap((m) => [
     m.position.buffer,
     m.normal.buffer,

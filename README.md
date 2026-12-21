@@ -10,7 +10,7 @@ The small derived fixture uses OpenStreetMap ways from https://api.openstreetmap
 
 ## Scope
 
-The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district has 10 m terrain sampling, approximate widths, invented heights and a perimeter barrier. There is no elevation streaming, clutch or differential model, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
+The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district has 10 m terrain sampling, approximate widths, approximate heights and simplified facades. There is no global elevation dataset, clutch or differential model, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
 
 See docs/ARCHITECTURE.md and docs/spec.md for decisions and the full roadmap. Keep regional caches outside Git, document new data rights and run the offline tests before contributing.
 
@@ -19,6 +19,10 @@ Regenerate the elevation fixture with python tools/terrain.py and Pillow. The 1.
 
 ## Real-time generation
 
-Drive forward from spawn and watch the tile count in the upper left. A local Web Worker builds terrain triangles, road textures, buildings and wall descriptions as you move. Chrome runs the worker directly from the offline bundle. The installed 1.2 km district has 144 possible 100 m tiles. A driver normally keeps 25 active, fewer near the edge. Walking also keeps a small area around the parked vehicle active. Leaving the district is still limited by the boundary.
+Drive forward from spawn and watch the tile count in the upper left. A local Web Worker builds terrain triangles, road textures, buildings and wall descriptions as you move. Chrome runs the worker directly from the offline bundle. There is no district perimeter. A driver normally keeps 25 active tiles. Walking keeps additional tiles around the parked vehicle. The HUD distance measures straight-line displacement from spawn.
 
-Run npm run test:live for an offline Chrome drive using normal animation frames. The regular npm test suite also forces a longer trip, respawns, and checks that the regenerated pavilion counter stops the pedestrian.
+Open dist/live.html for live streets. This sends map tile requests to OpenFreeMap, revealing the approximate simulated area. Outside the central 400 m square the game requests OpenStreetMap roads and building outlines. Tile downloads are cached in memory. If requests fail the worker falls back to local generation and waits 30 seconds before trying new requests. Already mounted fallback tiles stay until evicted. Switching pages restarts play.
+
+Open dist/index.html for fully offline driving. Away from the local extract, countryside and roads are synthetic. In both modes the USGS terrain ends at 600 m along each axis and blends into procedural hills. Roads can end abruptly at source transitions. The projection is calibrated near State College and becomes less accurate on long trips. There is no global curvature, precise bridge geometry, water simulation or long-distance origin rebasing.
+
+Run npm test for offline gameplay, boundary travel, reload and disconnected fallback. Run npm run test:live for normal offline frame timing and npm run test:online for a networked drive on a mapped road. Online tests depend on provider availability and changing source data.

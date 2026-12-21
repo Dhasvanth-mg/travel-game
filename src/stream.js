@@ -45,6 +45,8 @@ function mount(scene, tile) {
   };
 }
 export function district(scene) {
+  const online = location.pathname.endsWith("/live.html");
+  const sources = new Map();
   const url = URL.createObjectURL(
     new Blob([TILE_SOURCE], { type: "text/javascript" }),
   );
@@ -62,13 +64,17 @@ export function district(scene) {
     const next = missing[0];
     if (!busy && next) {
       busy = true;
-      worker.postMessage(next);
+      worker.postMessage({ key: next, online });
     }
     display.textContent =
-      "Offline · " +
+      (online ? "Live / " : "Offline / ") +
       live.size +
       " tiles · " +
       (missing.length ? "Generating " + missing.length : "Ready");
+    display.dataset.features = [...sources.values()].reduce(
+      (a, b) => a + b.features,
+      0,
+    );
     display.dataset.generated = created;
     display.dataset.evicted = removed;
     display.dataset.ready = !missing.length;
@@ -81,6 +87,7 @@ export function district(scene) {
   worker.onmessage = ({ data }) => {
     busy = false;
     if (desired.has(data.key)) {
+      sources.set(data.key, { source: data.source, features: data.features });
       live.set(data.key, mount(scene, data));
       created++;
     } else data.bitmap.close();
@@ -96,12 +103,22 @@ export function district(scene) {
       : Math.floor(value / size);
   }
   return (player, parked) => {
+    const source = sources.get(
+      Math.floor(player.x / size) + "," + Math.floor(player.z / size),
+    )?.source;
+    const label =
+      {
+        map: "OSM LIVE",
+        local: "STATE COLLEGE",
+        fallback: "OFFLINE FALLBACK",
+        procedural: "PROCEDURAL",
+      }[source] ?? "LOADING";
+    display.dataset.source = source ?? "loading";
     document.querySelector("header small").textContent =
-      Math.max(Math.abs(player.x), Math.abs(player.z)) > 600
-        ? "PROCEDURAL � " +
-          (Math.hypot(player.x, player.z) / 1000).toFixed(2) +
-          " KM"
-        : "PA / STATE COLLEGE";
+      label +
+      " / " +
+      (Math.hypot(player.x, player.z) / 1000).toFixed(2) +
+      " KM";
     const centers = [player, parked]
       .filter(Boolean)
       .map(({ x, z }, i) => [
@@ -124,6 +141,7 @@ export function district(scene) {
         }
       for (const [key, dispose] of live)
         if (!desired.has(key)) {
+          sources.delete(key);
           dispose();
           live.delete(key);
           removed++;

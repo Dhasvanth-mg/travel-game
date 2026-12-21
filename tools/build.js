@@ -17,3 +17,5 @@ await build({
 for (const file of ["index.html", "THIRD_PARTY_LICENSES.md"])
   fs.copyFileSync(file, "dist/" + file);
 fs.copyFileSync("data/downtown.json", "dist/downtown.json");
+
+fs.copyFileSync("index.html", "dist/live.html");

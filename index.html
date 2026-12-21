@@ -51,6 +51,41 @@
   #msg {
     color: #ffc483;
   }
+  @media (max-width: 1080px) {
+    aside {
+      bottom: auto;
+      top: 24px;
+      font-size: 12px;
+      max-width: 310px;
+    }
+    footer {
+      font-size: 12px;
+      right: 24px;
+    }
+  }
+  @media (max-width: 660px) {
+    aside {
+      top: auto;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      max-width: none;
+      padding: 4px;
+      font-size: 10px;
+    }
+    footer {
+      display: none;
+    }
+    header {
+      left: 8px;
+      top: 8px;
+      padding: 8px;
+      font-size: 11px;
+    }
+    b {
+      font-size: 14px;
+    }
+  }
 </style>
 <header>
   <small>PA &nbsp; / &nbsp; STATE COLLEGE</small><br /><b id="speed"></b>
@@ -67,12 +102,14 @@
   </div>
 </footer>
 <aside>
+  <a href="live.html">Live streets (online)</a> &nbsp; / &nbsp;
+  <a href="index.html">Offline</a><br />
   M &nbsp; Radio &nbsp;
   <input type="file" accept="audio/*" multiple id="tracks" /><br /><span
     id="radio"
     >Choose local tracks</span
   ><br /><a href="THIRD_PARTY_LICENSES.md"
-    >© OpenStreetMap contributors · ODbL</a
+    >�OpenFreeMap � � OpenMapTiles � � OpenStreetMap contributors · ODbL</a
   >
 </aside>
 <script src="game.js"></script>
