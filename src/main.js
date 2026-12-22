@@ -95,7 +95,9 @@ function mode(on) {
   }
   walking = on;
 }
+let pendingHeight = null;
 function restore(s) {
+  pendingHeight = s;
   mode(s.walking);
   Object.assign(drive, s.drive ?? { gear: 1, rpm: 850, angle: 0 });
   for (const [b, state] of [
@@ -110,6 +112,7 @@ function restore(s) {
   atmosphere();
 }
 const state = (b) => ({
+  clearance: b.position.y - stream.height(b.position),
   position: b.position,
   velocity: b.velocity,
   angularVelocity: b.angularVelocity,
@@ -186,6 +189,20 @@ function frame(t) {
     last = t;
     requestAnimationFrame(frame);
     return;
+  }
+  if (pendingHeight) {
+    for (const [b, s, clearance] of [
+      [car, pendingHeight.car, 0.85],
+      [foot, pendingHeight.foot, 0.36],
+    ]) {
+      if (b === foot && !walking) continue;
+      const ground = stream.height(b.position);
+      if (Number.isFinite(ground))
+        b.position.y =
+          ground + (Number.isFinite(s.clearance) ? s.clearance : clearance);
+      b.aabbNeedsUpdate = true;
+    }
+    pendingHeight = null;
   }
   acc += Math.min(0.12, (t - last) / 1000);
   last = t;

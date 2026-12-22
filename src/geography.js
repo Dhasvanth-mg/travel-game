@@ -8,7 +8,7 @@ export function coords(x, z) {
     40.793 - (0.719 * x - 0.695 * z - 123) / 111060,
   ];
 }
-function mercator(x, z) {
+export function mercator(x, z) {
   const [lon, lat] = coords(x, z);
   if (Math.abs(lat) > 85) throw Error("Beyond Mercator coverage");
   return [

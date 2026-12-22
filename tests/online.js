@@ -7,7 +7,7 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  let p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   p.on("console", (m) => console.log(m.text().slice(0, 200)));
   p.on("pageerror", (e) => console.error(e));
   const ready = () =>
@@ -48,7 +48,11 @@ try {
       .locator("#stream")
       .evaluate((e) => ({ ...e.dataset }));
     console.log(stats);
-    assert(stats.source === "map" && Number(stats.features) > 0);
+    assert(
+      stats.relief === "Mapzen" &&
+        stats.source === "map" &&
+        Number(stats.features) > 0,
+    );
     await p.screenshot({ path: "dist/map" + z + ".png" });
   }
   await p.keyboard.down("w");
@@ -67,6 +71,22 @@ try {
   const state = await p.evaluate(() => JSON.parse(localStorage.district1));
   console.log("Live drive", state.car.position);
   assert(state.car.position.z < -1300);
+  assert(state.car.clearance > 0.4 && state.car.clearance < 1);
+  await p.close();
+  p = await browser.newPage({ offline: true });
+  await p.goto(pathToFileURL("dist/live.html").href);
+  await p.evaluate((s) => (localStorage.district1 = JSON.stringify(s)), state);
+  await ready();
+  await p.keyboard.press("l");
+  await p.waitForFunction(
+    () => document.querySelector("#stream").dataset.relief === "Generated",
+  );
+  await ready();
+  await p.keyboard.press("k");
+  const restored = await p.evaluate(() => JSON.parse(localStorage.district1));
+  console.log("Offline clearance", restored.car.clearance);
+  assert(Math.abs(restored.car.clearance - state.car.clearance) < 0.25);
+  assert(Math.abs(restored.car.position.y - state.car.position.y) > 5);
 } finally {
   await browser.close();
 }

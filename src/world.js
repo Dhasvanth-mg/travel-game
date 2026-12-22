@@ -1,3 +1,4 @@
+import { relief } from "./relief.js";
 import { streets } from "./geography.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -19,7 +20,7 @@ data.blocks.forEach((b, i) => {
   if (!lots.has(key)) lots.set(key, []);
   lots.get(key).push({ pts, i });
 });
-export function generate(key, geo) {
+export function generate(key, geo, sample) {
   const [x, z] = key.split(",").map((n) => Number(n) * size);
   const boxes = [];
   const box = (...args) => boxes.push(args);
@@ -56,7 +57,7 @@ export function generate(key, geo) {
     for (let i = 0; i < 9; i++) {
       const u = x + 16 + 34 * (i % 3) + random() * 6,
         v = z + 16 + 34 * Math.floor(i / 3) + random() * 6;
-      const y = elevation(u, v);
+      const y = sample(u, v);
       if (random() < 0.15) {
         const h = 3 + Math.floor(random() * 3) * 3;
         slab(u, y + h / 2 - 1, v, 14, h + 2, 11, 0xc9ac8a, 0, true);
@@ -77,7 +78,7 @@ export function generate(key, geo) {
     }
   }
   (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height }) => {
-    const levels = pts.map(([x, z]) => elevation(x, z)),
+    const levels = pts.map(([x, z]) => sample(x, z)),
       base = Math.min(...levels) - 1,
       h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
     const shape = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)));
@@ -136,21 +137,26 @@ export function generate(key, geo) {
       color,
     });
   }
-  pack(ground(x, z), null);
+  pack(ground(x, z, sample), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   return { key, boxes, meshes, bitmap: pavement(segments, x, z) };
 }
 self.onmessage = async ({ data: { key, online } }) => {
   const [x, z] = key.split(",").map((v) => Number(v) * size);
   const outside = Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 200;
-  let geo = online && outside ? await streets(x, z) : null;
+  const distance = Math.max(Math.abs(x + 50), Math.abs(z + 50));
+  let [geo, measured] = await Promise.all([
+    online && outside ? streets(x, z) : null,
+    online && distance >= 550 ? relief(x, z).catch(() => null) : null,
+  ]);
+  const sample = measured ?? elevation;
   let tile;
   try {
-    tile = generate(key, geo);
+    tile = generate(key, geo, sample);
   } catch (error) {
     if (!geo) throw error;
     geo = null;
-    tile = generate(key, null);
+    tile = generate(key, null, sample);
     console.warn(error.message);
   }
   tile.source = geo
@@ -160,6 +166,7 @@ self.onmessage = async ({ data: { key, online } }) => {
       : Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 400
         ? "procedural"
         : "local";
+  tile.relief = distance < 600 ? "USGS" : measured ? "Mapzen" : "Generated";
   tile.features = geo ? geo.roads.length + geo.blocks.length : 0;
 
   const buffers = tile.meshes.flatMap((m) => [

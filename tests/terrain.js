@@ -33,3 +33,37 @@ for (let x = -600; x < 500; x += 100) {
         assert.equal(l.getComponent(j * 11 + 10, c), r.getComponent(j * 11, c));
     }
 }
+
+import { blend } from "../src/relief.js";
+const measured = (x, z) => blend(x, z, 25 + Math.sin(x / 60) * 5 + z / 100);
+for (const x of [500, 600, 700, 800]) {
+  const left = ground(x, 0, measured),
+    right = ground(x + 100, 0, measured);
+  for (let j = 0; j < 11; j++) {
+    for (const attr of ["position", "normal"]) {
+      const a = left.attributes[attr],
+        b = right.attributes[attr];
+      for (let c = 0; c < 3; c++)
+        assert.equal(a.getComponent(j * 11 + 10, c), b.getComponent(j * 11, c));
+    }
+  }
+  const testWorld = new C.World();
+  installGround(testWorld, x, 0, left.attributes.position.array);
+  const hit = new C.RaycastResult();
+  assert(
+    testWorld.raycastClosest(
+      new C.Vec3(x + 53, 100, 52),
+      new C.Vec3(x + 53, -100, 52),
+      {},
+      hit,
+    ),
+  );
+  assert(
+    Math.abs(
+      hit.hitPointWorld.y -
+        (0.7 * measured(x + 50, 50) +
+          0.1 * measured(x + 60, 50) +
+          0.2 * measured(x + 60, 60)),
+    ) < 0.001,
+  );
+}

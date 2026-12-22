@@ -118,3 +118,4 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Optional live streets from https://openfreemap.org/ using © OpenMapTiles https://openmaptiles.org/ and data © OpenStreetMap contributors https://www.openstreetmap.org/copyright
+Live elevation from Mapzen Terrain Tiles, accessed 2026-12-21 via https://registry.opendata.aws/terrain-tiles/. Sources and terms by region at https://github.com/tilezen/joerd/blob/master/docs/attribution.md

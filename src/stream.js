@@ -31,7 +31,10 @@ function mount(scene, tile) {
   }
   const bodies = tile.boxes.map((args) => box(...args));
   const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
-  bodies.push(installGround(world, x, z, tile.meshes[0].position));
+  const surface = installGround(world, x, z, tile.meshes[0].position);
+  bodies.push(surface);
+  tile.height = (u, v) =>
+    surface.shapes[0].getHeightAt(u - x, z + size - v, true);
   scene.add(group);
   return () => {
     scene.remove(group);
@@ -87,8 +90,13 @@ export function district(scene) {
   worker.onmessage = ({ data }) => {
     busy = false;
     if (desired.has(data.key)) {
-      sources.set(data.key, { source: data.source, features: data.features });
       live.set(data.key, mount(scene, data));
+      sources.set(data.key, {
+        source: data.source,
+        features: data.features,
+        relief: data.relief,
+        height: data.height,
+      });
       created++;
     } else data.bitmap.close();
     pump();
@@ -102,10 +110,12 @@ export function district(scene) {
       ? old
       : Math.floor(value / size);
   }
-  return (player, parked) => {
-    const source = sources.get(
+  const update = (player, parked) => {
+    const current = sources.get(
       Math.floor(player.x / size) + "," + Math.floor(player.z / size),
-    )?.source;
+    );
+    const source = current?.source;
+    display.dataset.relief = current?.relief ?? "loading";
     const label =
       {
         map: "OSM LIVE",
@@ -118,7 +128,8 @@ export function district(scene) {
       label +
       " / " +
       (Math.hypot(player.x, player.z) / 1000).toFixed(2) +
-      " KM";
+      " KM / " +
+      display.dataset.relief;
     const centers = [player, parked]
       .filter(Boolean)
       .map(({ x, z }, i) => [
@@ -150,4 +161,9 @@ export function district(scene) {
     }
     return [...desired].every(([key, r]) => r > 1 || live.has(key));
   };
+  update.height = ({ x, z }) =>
+    sources
+      .get(Math.floor(x / size) + "," + Math.floor(z / size))
+      ?.height(x, z);
+  return update;
 }

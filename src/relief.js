@@ -1,0 +1,95 @@
+import { mercator } from "./geography.js";
+import { elevation } from "./terrain.js";
+import terrain from "../data/terrain.json" with { type: "json" };
+
+// Pixel centers in the zoom 13 Terrarium grid.
+function pixel(x, z) {
+  return mercator(x, z).map((v) => v * 128 - 0.5);
+}
+const cache = new Map();
+let retry = 0;
+async function raster(i, j) {
+  const key = i + "," + j;
+  if (cache.has(key)) return cache.get(key);
+  if (Date.now() < retry) return null;
+  try {
+    const r = await fetch(
+      "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/" +
+        (((i % 8192) + 8192) % 8192) +
+        "/" +
+        j +
+        ".png",
+      { credentials: "omit", signal: AbortSignal.timeout(5000) },
+    );
+    if (!r.ok) throw Error("Elevation HTTP " + r.status);
+    const image = await createImageBitmap(await r.blob(), {
+      colorSpaceConversion: "none",
+    });
+    const ctx = new OffscreenCanvas(256, 256).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    const data = ctx.getImageData(0, 0, 256, 256).data;
+    const heights = new Float32Array(256 * 256);
+    for (let n = 0; n < heights.length; n++)
+      heights[n] =
+        data[4 * n] * 256 +
+        data[4 * n + 1] +
+        data[4 * n + 2] / 256 -
+        32768 -
+        terrain.base;
+    cache.set(key, heights);
+    if (cache.size > 12) cache.delete(cache.keys().next().value);
+    return heights;
+  } catch (e) {
+    retry = Date.now() + 30000;
+    console.warn("Elevation unavailable", e.message);
+    return null;
+  }
+}
+export function blend(x, z, height) {
+  const t = Math.min(
+    1,
+    Math.max(0, (Math.max(Math.abs(x), Math.abs(z)) - 600) / 200),
+  );
+  return elevation(x, z) + (height - elevation(x, z)) * t * t * (3 - 2 * t);
+}
+export async function relief(x, z) {
+  const corners = [
+    [-120, -120],
+    [-120, 220],
+    [220, -120],
+    [220, 220],
+  ].map(([a, b]) => pixel(x + a, z + b));
+  const us = corners.map((p) => p[0]),
+    vs = corners.map((p) => p[1]);
+  const tiles = new Map();
+  const jobs = [];
+  for (
+    let i = Math.floor(Math.min(...us) / 256);
+    i <= Math.floor((Math.max(...us) + 1) / 256);
+    i++
+  )
+    for (
+      let j = Math.floor(Math.min(...vs) / 256);
+      j <= Math.floor((Math.max(...vs) + 1) / 256);
+      j++
+    )
+      jobs.push(raster(i, j).then((data) => tiles.set(i + "," + j, data)));
+  await Promise.all(jobs);
+  if ([...tiles.values()].some((v) => !v)) return null;
+  function sample(i, j) {
+    const tile = tiles.get(Math.floor(i / 256) + "," + Math.floor(j / 256));
+    return tile?.[(j & 255) * 256 + (i & 255)];
+  }
+  return (a, b) => {
+    const [u, v] = pixel(a, b);
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      dx = u - i,
+      dz = v - j;
+    const h =
+      (1 - dz) * ((1 - dx) * sample(i, j) + dx * sample(i + 1, j)) +
+      dz * ((1 - dx) * sample(i, j + 1) + dx * sample(i + 1, j + 1));
+    return Number.isFinite(h) ? blend(a, b, h) : elevation(a, b);
+  };
+}

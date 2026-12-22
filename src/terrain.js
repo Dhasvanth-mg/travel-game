@@ -37,7 +37,7 @@ export function installGround(world, x, z, heights) {
   return body;
 }
 export const size = 100;
-export function ground(x, z) {
+export function ground(x, z, sample = elevation) {
   // Cannon splits each square from lower right to upper left.
   const mesh = new T.PlaneGeometry(size, size, 10, 10)
     .rotateX(-Math.PI / 2)
@@ -45,7 +45,7 @@ export function ground(x, z) {
   const p = mesh.attributes.position;
   const indices = [];
   for (let i = 0; i < p.count; i++) {
-    p.setY(i, elevation(p.getX(i), p.getZ(i)));
+    p.setY(i, sample(p.getX(i), p.getZ(i)));
     if (i % 11 < 10 && i < 110)
       indices.push(i, i + 11, i + 12, i, i + 12, i + 1);
   }
@@ -56,9 +56,9 @@ export function ground(x, z) {
     const u = p.getX(i),
       v = p.getZ(i);
     const normal = new T.Vector3(
-      elevation(u - 10, v) - elevation(u + 10, v),
+      sample(u - 10, v) - sample(u + 10, v),
       20,
-      elevation(u, v - 10) - elevation(u, v + 10),
+      sample(u, v - 10) - sample(u, v + 10),
     ).normalize();
     n.setXYZ(i, ...normal);
   }
