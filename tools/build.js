@@ -31,6 +31,8 @@ await build({
       ),
     ),
     PHOTO_TILES: JSON.stringify(imagery),
+    // Loaders resolve asset URLs against this; their real paths are set in code.
+    "import.meta.url": JSON.stringify("https://www.gstatic.com/"),
     TILE_SOURCE: JSON.stringify(worker.outputFiles[0].text),
   },
   entryPoints: ["src/main.js"],

@@ -1,4 +1,7 @@
 import { frontage } from "./frontage.js";
+import { setOrigin, away } from "./projection.js";
+import { landmarks } from "./landmarks.js";
+import { facade, roof } from "./buildings.js";
 import { wallUV } from "./facade.js";
 import { plantings, details } from "./streetscape.js";
 import { clipRoad } from "./routes.js";
@@ -18,6 +21,7 @@ const roads = data.roads.map(([a, b, ...info]) => [
   local(b),
   ...info,
 ]);
+const crossings = data.crossings.map(local);
 const lots = new Map();
 const center = (values) => (Math.max(...values) + Math.min(...values)) / 2;
 export const keyAt = (x, z) =>
@@ -61,8 +65,9 @@ export function generate(key, geo, sample) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
-  const storefront = frontage(ox, oz, sample, slab, add);
-  details(x, z, props.get(key) ?? [], sample, add, slab);
+  const storefront = away ? () => {} : frontage(ox, oz, sample, slab, add);
+  if (!away) details(x, z, props.get(key) ?? [], sample, add, slab);
+  const sites = landmarks(x, z, size, sample, { add, box, slab });
   const outlines = [];
   const segments = geo?.roads ?? [...roads];
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
@@ -114,7 +119,8 @@ export function generate(key, geo, sample) {
       }
     }
   }
-  (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height }) => {
+  (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height, color }) => {
+    if (sites.covers(pts)) return;
     outlines.push(pts);
     const levels = pts.map(([x, z]) => sample(x, z)),
       base = Math.min(...levels) - 1,
@@ -124,6 +130,7 @@ export function generate(key, geo, sample) {
     const shape = new T.Shape(
       pts.map(([x, z]) => new T.Vector2(x - ox, oz - z)),
     );
+    const style = facade(pts, height ?? 6 + (i % 5) * 3, i, color);
     add(
       new T.ExtrudeGeometry(shape, {
         depth: h,
@@ -132,8 +139,9 @@ export function generate(key, geo, sample) {
       })
         .rotateX(-Math.PI / 2)
         .translate(0, base, 0),
-      way === 431253547 ? "campus" : "facade" + (i % 4),
+      way === 431253547 ? "campus" : style,
     );
+    if (!way) roof(pts, base + h, height ?? 6 + (i % 5) * 3, i, { add, slab, ox, oz });
     for (let j = 1; j < pts.length; j++) {
       let [x, z] = pts[j - 1],
         [u, v] = pts[j],
@@ -185,20 +193,36 @@ export function generate(key, geo, sample) {
       [x - w / 2, z + d / 2],
     ]);
     const wall = (dx, dz, width, depth) =>
-      slab(x + dx, 2, z + dz, width, 4, depth, 0xf4d6a0, 0, true);
+      slab(x + dx, 2, z + dz, width, 4, depth, "stone", 0, true);
     wall(w / 2, 0, 0.3, d);
     for (let s of [-1, 1]) {
       wall(0, (s * d) / 2, w, 0.3);
       wall(-w / 2, (s * (d + 2.6)) / 4, 0.3, (d - 2.6) / 2);
     }
-    slab(x, 4, z, w + 1, 0.35, d + 1, 0x12605f, 0, true);
+    slab(x, 4, z, w + 1, 0.35, d + 1, 0x394442, 0, true);
+    for (const side of [-1, 1]) {
+      slab(x - w / 2 - 0.17, 1.98, z + side * 3.6, 0.09, 2.64, 3.5, 0x324654);
+      for (let n = -1; n <= 1; n++)
+        slab(
+          x - w / 2 - 0.22,
+          1.98,
+          z + side * 3.6 + n * 1.7,
+          0.08,
+          2.75,
+          0.09,
+          0xbcb9b1,
+        );
+      slab(x - w / 2 - 0.22, 2.8, z + side * 3.6, 0.08, 0.09, 3.5, 0xbcb9b1);
+      slab(x - w / 2 - 0.24, 0.65, z + side * 3.6, 0.2, 0.09, 3.6, 0xbcb9b1);
+    }
+    slab(x - w / 2 - 0.45, 3.1, z, 1.55, 0.17, 3.65, 0x393634);
     slab(x, 0.04, z, w, 0.05, d, 0xc69669);
     slab(x - w / 2, 3.4, z, 0.5, 1, 3, 0xf8853b, 0, true);
     slab(x + 2, 0.52, z, 1, 1, 5, 0x176667, 0, true);
     for (let s of [-1, 1])
       slab(x, 2, z + s * (d / 2 - 0.2), 5, 2, 0.1, 0x315561);
   }
-  if (key === keyAt(13, 0)) pavilion(13, 0, 10, 12);
+  if (!away && key === keyAt(13, 0)) pavilion(13, 0, 10, 12);
 
   const meshes = [];
   function pack(g, color) {
@@ -216,34 +240,45 @@ export function generate(key, geo, sample) {
     outlines,
     roads: segments.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
   };
-  return { key, boxes, meshes, map, bitmap: pavement(segments, x, z) };
+  return {
+    key,
+    boxes,
+    meshes,
+    map,
+    bitmap: pavement(segments, x, z, away ? [] : crossings),
+  };
 }
-self.onmessage = async ({ data: { key, online, anchors } }) => {
+self.onmessage = async ({ data: { key, online, anchors, frame } }) => {
+  if (frame) setOrigin(...frame);
   const [x, z] = key.split(",").map((v) => Number(v) * size);
   const outside = Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 200;
   const distance = Math.max(Math.abs(x + 50), Math.abs(z + 50));
   let [geo, measured] = await Promise.all([
-    outside ? streets(x, z, online) : null,
-    distance >= 550 ? relief(x, z, online).catch(() => null) : null,
+    outside || away ? streets(x, z, online) : null,
+    distance >= 550 || away ? relief(x, z, online).catch(() => null) : null,
   ]);
+  // Elsewhere in the world there is no bundled district to fall back to.
+  const mapped = !!geo;
+  if (away) geo ??= { roads: [], blocks: [] };
   const sample = matchEdges(measured ?? elevation, anchors);
   let tile;
   try {
     tile = generate(key, geo, sample);
   } catch (error) {
     if (!geo) throw error;
-    geo = null;
-    tile = generate(key, null, sample);
+    geo = away ? { roads: [], blocks: [] } : null;
+    tile = generate(key, geo, sample);
     console.warn(error.message);
   }
-  tile.source = geo
+  tile.source = mapped
     ? "map"
     : outside && online
       ? "fallback"
       : Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 400
         ? "procedural"
         : "local";
-  tile.relief = distance < 600 ? "USGS" : measured ? "Mapzen" : "Generated";
+  tile.relief =
+    distance < 600 && !away ? "USGS" : measured ? "Mapzen" : "Generated";
   tile.features = geo ? geo.roads.length + geo.blocks.length : 0;
 
   const buffers = tile.meshes.flatMap((m) => [

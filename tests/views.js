@@ -19,6 +19,7 @@ try {
     if (m.type() === "error") errors.push(m.text());
     console.log(m.text().slice(0, 240));
   });
+  await p.addInitScript(() => (localStorage.traffic = "off"));
   await p.goto(pathToFileURL("dist/index.html").href);
   await p.waitForSelector("#stream[data-ready=true]", { timeout: 12000 });
   const shot = async (name) => {

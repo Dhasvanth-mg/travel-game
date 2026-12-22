@@ -39,3 +39,32 @@ Full-screen map, labels, waypoint selection, pan and zoom built. Corrected mirro
 Aerial and satellite layers implemented. Bundled 12 USGS NAIP patches and 9 NASA Landsat WELD (2000) tiles. Verified both layers and a street route in offline Chrome. Applied USGS imagery under pavement. The initial export service timed out during live testing, so the loader now uses cached USGS orthophotos first outside the sample. At z -1220, a live cache test retrieved aerial imagery and 476 map features, restored them with zero requests offline, then confirmed generated fallback after clearing. The live drive reached z -1307. Satellite dates are historical and street labels cover active tiles only. Street photography, road surface detail and shopfronts in progress.
 
 Street-level follow-up implemented on West College Avenue. Added three licensed KartaView camera frames, a public-domain corner photo, perspective-corrected wall and sign materials, dimensional storefronts, a Route 26 sign and two omitted campus footprints. The Street view panel pairs original photographs with paused 3D renders. Chrome view test passed with all three frame changes and return to map, camera switching and a saved route. Visual review found an extra row of generated trees across theater signage, now excluded on that frontage. Photos are historical and localized, with approximate camera positions. Further street and road detail in progress.
+
+## Feel and polish pass (2026-12-22)
+Request: "Physics works. everything else is buns make it perfect". Vehicle physics is accepted and stays unchanged.
+Scope and acceptance:
+- Sound: synthesized offline engine, tyre, wind and impact audio that follows speed, rpm and braking, with a mute key. No downloaded assets.
+- Look: cloud sky, sky reflections on car and glass, filmic tone mapping, headlights and lit windows in the evening. Verified by screenshots.
+- Life: traffic that follows mapped lanes and one-way roads, stops for the player and can be hit. Toggleable.
+- Something to do: timed drive trips to road destinations with route, arrival and saved best.
+- HUD: remove developer readouts from the driving view, keep map, speed and short hints.
+Status: in progress. Uncommitted street, pavement and tree work from the previous pass is kept.
+Remaining: all items above; spec.md backlog stays open.
+
+Feel and polish outcome. Built: synthesized engine, tyre, wind, skid and impact audio (V mutes); cloud sky, filmic tone mapping, sky reflections on car paint and glass, headlights, lit windows and lamps in the evening; 16 traffic cars (B toggles); timed trips (J); developer readouts hidden. Vehicle physics, drivetrain and tyre code unchanged. Verified: routes, projection, drive, terrain, play, distance, views, cache, traffic, feel, realtime and online tests passed; older browser tests run with traffic off. Audio output measured non-zero while driving and zero when muted; nobody has listened to it. A head-on ram in a node check registered contact and did not pass through. Screenshots of day, trip, evening and driver views reviewed. Limitations: traffic ignores signals, turn rules and crossing traffic, is immovable when hit and can pop in; other cars are simpler than the player car; no people on foot; buildings away from the photographed block remain generic; trip arrival is tested with a fake map, not by driving one. spec.md backlog stays open. Changes are uncommitted and not pushed.
+
+## Locations, buildings and teleport (2026-12-22)
+Request: locations look bad, generate buildings from street view, Beaver Stadium looks bad, teleport anywhere.
+Scope and acceptance:
+- Teleport: from the full map by place name, latitude/longitude or a clicked point; car lands on a road where one exists. Verified at Beaver Stadium and a distant city.
+- Beaver Stadium: recognisable stadium (seating bowl, field, decks, light towers) at its real footprint.
+- Buildings: heights, colours, roofs and facade variety from open map tags everywhere streamed.
+- Street view: Google Street View imagery cannot be copied into the game under Google's terms. Use open map data and openly licensed photos only; photo-real facades everywhere are not delivered by this.
+Status: in progress.
+Frame rate, Intel Iris Xe at 1920x1080: day readings with traffic ran 49 to 74 fps in three repeats, without traffic 55 to 66. Runs made straight after the test suite read 12 to 25 fps and one variant run 50 to 118, so measurements on this machine are noisy. No before-change baseline was taken. Interactive play-check by a person is outstanding.
+
+Follow-up (2026-12-22): user asked to use Google Street View for their personal game. Plan: optional Google Photorealistic 3D Tiles with the user's own Maps API key (official API, textured 3D geometry), replacing generated buildings visually while physics stays on the existing terrain and footprints. Street View photo scraping is not used. Acceptance: key entry in the menu, tiles aligned with roads, Google attribution shown, generated world unchanged without a key. Status: in progress; real imagery cannot be verified without a key.
+
+Follow-up (2026-12-22): "why does the stadium look so unrealistic?" Cause: flat textured wall, guessed heights. Change: open steel frame, visible stand undersides, concrete base with gates. Still an approximation; Google 3D tiles with a key is the route to the real geometry.
+
+Locations, teleport and Google outcome. Built: teleport by preset, place search, coordinates or map waypoint; far destinations get their own local frame; Beaver Stadium hand model with open frame, stands, field, scoreboards, light towers and collision; building colours and heights from map data, pitched roofs and rooftop units; optional Google Photorealistic 3D Tiles with a user key. Verified: npm test, views and places passed on the final build; cache, realtime and online passed before the last stadium geometry change. Teleport checked at Beaver Stadium, Paris (search) and Shibuya (coordinates). Google path checked only with an invalid key (request rejected, message shown, no page errors). Not verified: real Google tiles, their alignment, height fit or frame rate, because no key was available. Limitations: stadium is an approximation without ramps or accurate tiers; landmarks such as the Eiffel Tower have no model without Google tiles; teleporting far away needs the network; no Street View photo textures are used. Nothing committed or pushed.

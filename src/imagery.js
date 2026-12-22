@@ -223,6 +223,9 @@ export function paintGround(texture, pavement, x, z, size, report) {
       transform,
       refresh,
     );
+    // Orthophotos are bright and flat next to lit geometry.
+    ctx.fillStyle = "rgba(38, 50, 30, 0.32)";
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.drawImage(pavement, 0, 0);
     texture.needsUpdate = true;
     report(result);

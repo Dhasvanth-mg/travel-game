@@ -265,6 +265,33 @@
     a:hover {
       text-decoration: underline;
     }
+    /* Developer readouts stay in the DOM but off the driving view. */
+    header small,
+    #stream[data-ready="true"] {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #trip {
+      position: absolute;
+      z-index: 1;
+      top: var(--pad);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      background: var(--panel);
+      border-radius: 6px;
+      border-bottom: 3px solid var(--amber);
+      font-weight: 650;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    @media (max-width: 920px) {
+      #trip {
+        top: 96px;
+        font-size: 12px;
+      }
+    }
     @media (max-width: 920px), (max-height: 575px) {
       #help {
         display: none;
@@ -527,7 +554,85 @@
         font-size: 9px;
       }
     }
+    #googleCredit {
+      position: absolute;
+      z-index: 1;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 60vw;
+      font-size: 11px;
+      text-align: center;
+      text-shadow: 0 1px 3px black;
+      pointer-events: none;
+    }
+    #googleKey {
+      flex: 1;
+      background: #091418;
+      border: 1px solid #435760;
+      border-radius: 4px;
+      padding: 6px 9px;
+    }
+    #travel {
+      position: absolute;
+      left: var(--pad);
+      top: calc(var(--pad) + 64px);
+      width: min(340px, 82vw);
+      max-height: 60vh;
+      overflow: auto;
+      padding: 8px;
+      background: var(--panel);
+      border-radius: 6px;
+    }
+    #finder {
+      display: flex;
+      gap: 6px;
+    }
+    #place {
+      flex: 1;
+      min-width: 0;
+      background: #091418;
+      border: 1px solid #435760;
+      border-radius: 4px;
+      padding: 7px 9px;
+    }
+    #atlas #finder button {
+      background: var(--amber);
+      color: var(--ink);
+    }
+    #presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    #atlas #presets button {
+      padding: 5px 9px;
+      font-size: 12px;
+      background: #30434c;
+    }
+    #atlas #places button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      font-weight: 400;
+      font-size: 12px;
+      padding: 7px 4px;
+    }
+    #places p {
+      margin: 8px 4px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #atlas #jump {
+      position: absolute;
+      right: var(--pad);
+      bottom: calc(var(--pad) + 52px);
+      background: var(--amber);
+      color: var(--ink);
+    }
     #comparison {
+      z-index: 2;
       position: absolute;
       inset: 0;
       background: #101b20;
@@ -629,6 +734,7 @@
     </header>
     <div id="controls">
       <button id="resume" hidden>Resume last drive</button>
+      <button id="openPlaces">Teleport</button>
       <button id="openMap">Map <kbd>M</kbd></button>
       <button id="pause">Menu <kbd>Esc</kbd></button>
     </div>
@@ -651,10 +757,12 @@
     </div>
     <div id="help">
       <kbd>WASD</kbd> Drive <kbd>C</kbd> Camera <kbd>E</kbd> Exit
-      <kbd>M</kbd> Map
+      <kbd>M</kbd> Map <kbd>J</kbd> Trip
     </div>
+    <div id="trip" hidden></div>
     <div id="msg" role="status" hidden></div>
   </div>
+  <div id="googleCredit" hidden></div>
   <a id="credits" href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
     >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen ·
     USDA/USGS · KartaView CC BY-SA</a
@@ -683,6 +791,27 @@
       >
     </div>
     <button id="destination" hidden></button>
+    <button id="jump" hidden>Teleport here</button>
+    <div id="travel">
+      <form id="finder">
+        <input
+          id="place"
+          type="text"
+          autocomplete="off"
+          placeholder="Place name or latitude, longitude"
+          aria-label="Teleport to a place"
+        />
+        <button>Go</button>
+      </form>
+      <div id="presets">
+        <button type="button" data-at="40.81222,-77.85611">Beaver Stadium</button>
+        <button type="button" data-at="40.79412,-77.86205">Downtown</button>
+        <button type="button" data-at="40.75800,-73.98550">Times Square</button>
+        <button type="button" data-at="48.85837,2.29448">Eiffel Tower</button>
+        <button type="button" data-at="35.65950,139.70050">Shibuya</button>
+      </div>
+      <div id="places"></div>
+    </div>
     <div id="mapSource">
       Loaded streets · © OpenStreetMap contributors · OpenFreeMap · OpenMapTiles
     </div>
@@ -739,6 +868,9 @@
         <div>Fog <kbd>F</kbd></div>
         <div>Save or load <kbd>K / L</kbd></div>
         <div>Toggle HUD <kbd>H</kbd></div>
+        <div>Start a trip <kbd>J</kbd></div>
+        <div>Sound <kbd>V</kbd></div>
+        <div>Traffic <kbd>B</kbd></div>
       </div>
       <p>
         Press M to open the map, then click to set a waypoint. A solid line
@@ -761,6 +893,26 @@
       <p>
         <kbd>P</kbd> &nbsp;
         <span id="radio">Choose tracks to start a playlist</span>
+      </p>
+    </section>
+    <section>
+      <div class="row">
+        <h2>Google 3D buildings</h2>
+        <button class="action" id="googleRemove" hidden>Remove key</button>
+      </div>
+      <form id="googleForm" class="row">
+        <input
+          id="googleKey"
+          type="password"
+          autocomplete="off"
+          placeholder="Google Maps API key"
+          aria-label="Google Maps API key"
+        />
+        <button class="action">Use key</button>
+      </form>
+      <p>
+        Needs a key with the Map Tiles API enabled and billing on. It is kept
+        only in this browser and switches to live streets.
       </p>
     </section>
     <section>

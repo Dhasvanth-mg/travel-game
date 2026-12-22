@@ -1,9 +1,19 @@
+import { leaves, pavementDetail } from "./surfaces.js";
 import { paintGround } from "./imagery.js";
-import { facadeTexture } from "./facade.js";
+import { facadeTexture, windowGlow } from "./facade.js";
 import { inventory, clearCache } from "./cache.js";
+import { frame } from "./teleport.js";
 import * as T from "three";
 import { installGround, size } from "./terrain";
 import { box, world } from "./physics";
+const night = { value: 0 };
+export function nightLights(scene, on) {
+  night.value = +on;
+  scene.traverse((mesh) => {
+    if (mesh.userData.lamp) mesh.material.emissiveIntensity = on ? 3 : 0;
+    else if (mesh.material?.emissiveMap) mesh.material.emissiveIntensity = +on;
+  });
+}
 function mount(scene, tile) {
   const group = new T.Group();
   const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
@@ -35,16 +45,33 @@ function mount(scene, tile) {
       new T.MeshStandardMaterial(
         m.color === null
           ? { map }
-          : typeof m.color === "string"
-            ? {
-                map: facadeTexture(m.color),
-                color: m.color.startsWith("photo:")
-                  ? new T.Color(1.65, 1.65, 1.65)
-                  : 0xffffff,
-              }
-            : { color: m.color },
+          : m.color === "leaves"
+            ? { map: leaves(), alphaTest: 0.42, side: T.DoubleSide }
+            : typeof m.color === "string"
+              ? {
+                  map: facadeTexture(m.color.split("|")[0]),
+                  color: m.color.startsWith("photo:")
+                    ? new T.Color(1.65, 1.65, 1.65)
+                    : new T.Color(m.color.split("|")[1] ?? 0xffffff),
+                  // Stadium stands are thin shells seen from both sides.
+                  side: /^(seats|turf|banner|roof)/.test(m.color)
+                    ? T.DoubleSide
+                    : T.FrontSide,
+                  ...(windowGlow(m.color.split("|")[0]) && {
+                    emissiveMap: windowGlow(m.color.split("|")[0]),
+                    emissive: 0xffffff,
+                    emissiveIntensity: night.value,
+                  }),
+                }
+              : { color: m.color },
       ),
     );
+    if (m.color === null) pavementDetail(mesh.material);
+    if (m.color === 0xfff1c9) {
+      mesh.material.emissive.set(m.color);
+      mesh.material.emissiveIntensity = night.value * 3;
+      mesh.userData.lamp = true;
+    }
     mesh.castShadow = m.color !== null;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -135,7 +162,7 @@ export function district(scene) {
             }
           }
       }
-      worker.postMessage({ key: next, online, anchors });
+      worker.postMessage({ key: next, online, anchors, frame: frame() });
     }
     display.textContent =
       (online ? "Live / " : "Offline / ") +

@@ -19,6 +19,7 @@ async function visit(online, empty = false) {
     });
     p.on("console", (m) => console.log(m.text().slice(0, 120)));
     p.on("pageerror", (e) => console.error(e));
+    await p.addInitScript(() => (localStorage.traffic = "off"));
     await p.goto(
       pathToFileURL("dist/" + (online ? "live" : "index") + ".html").href,
     );

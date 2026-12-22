@@ -112,8 +112,9 @@ async function read(i, j, online) {
               z,
               pts,
               i: n,
+              color: /^#[0-9a-f]{6}$/i.test(props.colour) ? props.colour : null,
               height: Math.min(
-                100,
+                400,
                 Math.max(3, Number(props.render_height) || 7),
               ),
             });

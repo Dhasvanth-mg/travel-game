@@ -12,6 +12,7 @@ try {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => (localStorage.traffic = "off"));
   await page.goto(pathToFileURL("dist/index.html").href);
   await page.waitForSelector('#stream[data-ready="true"]');
   const start = Date.now();

@@ -12,6 +12,7 @@ try {
   p.on("pageerror", (e) => console.error(e));
   const ready = () =>
     p.waitForSelector('#stream[data-ready="true"]', { timeout: 30000 });
+  await p.addInitScript(() => (localStorage.traffic = "off"));
   await p.goto(pathToFileURL("dist/live.html").href);
   await ready();
   for (const [x, z] of [

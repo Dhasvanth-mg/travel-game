@@ -1,4 +1,4 @@
-import { unwrap } from "./projection.js";
+import { unwrap, away } from "./projection.js";
 import { cached, remember } from "./cache.js";
 import { mercator } from "./geography.js";
 import { elevation } from "./terrain.js";
@@ -59,6 +59,7 @@ async function raster(i, j, online) {
   }
 }
 export function blend(x, z, height) {
+  if (away) return height;
   const t = Math.min(
     1,
     Math.max(0, (Math.max(Math.abs(x), Math.abs(z)) - 600) / 200),

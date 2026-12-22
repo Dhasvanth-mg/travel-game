@@ -231,7 +231,7 @@ export function atlas(place, clear) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    el("destination").hidden = !target;
+    el("destination").hidden = el("jump").hidden = !target;
     if (target) el("destination").textContent = readout + " Clear";
     ctx.resetTransform();
     ctx.textAlign = "center";
@@ -313,7 +313,7 @@ export function atlas(place, clear) {
     paint();
   }
   window.addEventListener("keydown", (e) => {
-    if (panel.open && !e.repeat) {
+    if (panel.open && !e.repeat && e.target.tagName !== "INPUT") {
       if (e.key === "+" || e.key === "=") zoom(1.5);
       if (e.key === "-") zoom(1 / 1.5);
     }

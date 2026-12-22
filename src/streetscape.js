@@ -53,23 +53,40 @@ export function details(x, z, items, sample, add, slab) {
       slab(u, base + 0.43, v, 0.245, 0.85, 0.245, 0x303b3f);
       slab(u, base + 5.37, v, 0.55, 0.16, 0.55, 0xffe9ad);
       slab(u, base + 5.5, v, 0.634, 0.12, 0.634, 0x303b3f);
+      slab(u, base + 5.37, v, 0.34, 0.14, 0.34, 0xfff1c9);
       continue;
     }
-    const r = 2.15 + (seed % 11) * 0.115;
-    const trunk = 3.2 + r * 0.58;
-    const color = [0x4a743a, 0x729142, 0x608544, 0x396547][seed % 4];
-    slab(u, base + trunk / 2, v, 0.324, trunk, 0.324, 0x614831, 0, true);
-    for (let j = 0; j < 4; j++) {
-      const angle = j * 2.095 + seed;
-      const crown = new T.IcosahedronGeometry(1, 0)
-        .rotateY(angle)
-        .scale(r * 0.86, j === 3 ? r * 0.95 : r * 0.78, r * 0.865)
-        .translate(
-          u - x + (j === 3 ? 0 : Math.sin(angle) * r * 0.58),
-          base + trunk + (j === 3 ? r * 0.87 : 0),
-          v - z + (j === 3 ? 0 : Math.cos(angle) * r * 0.58),
-        );
-      add(crown, color);
+    const mature = u > 3 && u < 16 && v < 50 && v > -160;
+    const r = (mature ? 4.3 : 2.45) + (seed % 11) * 0.135;
+    const trunk = 3 + r * 0.72;
+    const bark = 0x524637;
+    const bx = u - x,
+      bz = v - z;
+    slab(u, base + trunk / 2, v, 0.34, trunk, 0.34, bark, 0, true);
+    for (let j = 0; j < 5; j++) {
+      const angle = j * 2.4 + seed;
+      const dx = Math.sin(angle),
+        dz = Math.cos(angle);
+      const spread = j === 4 ? 0 : r * 0.52;
+      const y = base + trunk + r * (j === 4 ? 0.93 : 0.08 + 0.07 * j);
+      if (j !== 4) {
+        const branch = new T.CylinderGeometry(0.065, 0.17, r * 0.82, 5)
+          .rotateX(0.8)
+          .rotateY(angle)
+          .translate(
+            bx + dx * spread * 0.49,
+            base + trunk - r * 0.16,
+            bz + dz * spread * 0.49,
+          );
+        add(branch, bark);
+      }
+      for (let k = 0; k < 2; k++) {
+        const crown = new T.PlaneGeometry(r * 1.85, r * 1.72)
+          .rotateX(k ? 0.42 : -0.21)
+          .rotateY(angle + 1.57 * k)
+          .translate(bx + dx * spread, y, bz + dz * spread);
+        add(crown, "leaves");
+      }
     }
   }
 }

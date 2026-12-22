@@ -1,14 +1,22 @@
 import { streetView } from "./street-view.js";
 import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
-import { vehicle } from "./vehicle.js";
+import { vehicle, reflect } from "./vehicle.js";
+import { sound } from "./audio.js";
+import { googleBuildings } from "./google.js";
+import { traffic } from "./traffic.js";
+import { trips } from "./trips.js";
 import { cameraRig, modes } from "./camera.js";
 import { daylight } from "./light.js";
-import { navigation } from "./projection.js";
+import { navigation, away } from "./projection.js";
+import { arrival, teleporter, teleport, frame as place } from "./teleport.js";
+import { closest } from "./routes.js";
+import { landmarkCentre } from "./landmarks.js";
+import { roadWidth } from "./terrain.js";
 import { sharedSession } from "./session.js";
 import { drive } from "./drivetrain.js";
 import * as T from "three";
-import { district } from "./stream";
+import { district, nightLights } from "./stream";
 import { world, car, foot, rig, tick } from "./physics";
 const el = (id) => document.getElementById(id);
 const scene = new T.Scene(),
@@ -21,12 +29,18 @@ onresize = () => {
   camera.updateProjectionMatrix();
 };
 onresize();
-const lighting = daylight(scene, renderer);
+const lighting = daylight(scene, renderer, reflect);
 const { view, position: placeCamera } = cameraRig(camera, renderer.domElement);
 // Only the rendered world moves. Physics and saves retain double precision coordinates.
 const terrainRoot = new T.Group(),
   origin = new T.Vector3();
 scene.add(terrainRoot);
+// Teleporting must pick the local frame before any world data is requested.
+let landing = arrival();
+if (landing) {
+  car.position.set(landing.x, 2, landing.z);
+  car.aabbNeedsUpdate = true;
+}
 const stream = district(terrainRoot);
 stream(car.position);
 const { body, windows, wheels, lights } = vehicle();
@@ -39,6 +53,7 @@ let keys = {},
   dusk = false;
 function atmosphere() {
   lighting.set(dusk, fog);
+  nightLights(terrainRoot, dusk);
   el("status").textContent =
     (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
 }
@@ -69,7 +84,7 @@ audio.onended = () => {
   play();
 };
 let timer;
-const message = (text) => {
+const message = (text, duration = 1900) => {
   el("msg").textContent = text;
   el("msg").hidden = false;
   el("help").hidden = true;
@@ -77,9 +92,26 @@ const message = (text) => {
   timer = setTimeout(() => {
     el("msg").hidden = true;
     el("help").hidden = false;
-  }, 1900);
+  }, duration);
 };
 const plan = roadMap(stream);
+const audioFx = sound();
+const others = traffic(scene, stream);
+const trip = trips(stream, plan, message, audioFx.chime);
+teleporter(plan, navigation);
+const photoreal = googleBuildings(
+  scene,
+  camera,
+  renderer,
+  terrainRoot,
+  message,
+);
+if (away) document.getElementById("photos").hidden = true;
+car.addEventListener("collide", ({ body: other, contact }) => {
+  audioFx.impact(Math.abs(contact.getImpactVelocityAlongNormal()));
+  others.hit(other);
+});
+onpointerdown = () => audioFx.start();
 const compare = streetView(scene, renderer, lighting, stream, terrainRoot, [
   body,
   ...wheels,
@@ -88,11 +120,13 @@ if (location.hash === "#map") plan.full.open();
 const menu = el("menu");
 el("pause").onclick = () => {
   keys = {};
+  audioFx.quiet(true);
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
 menu.onclose = () => {
   el("pause").blur();
+  audioFx.quiet(false);
   keys = {};
 };
 function toggleAudio() {
@@ -119,7 +153,16 @@ function mode(on) {
 }
 let pendingHeight = null;
 function restore(s) {
+  if (JSON.stringify(s.at ?? null) !== JSON.stringify(place())) {
+    // The save belongs to another part of the world, so travel there first.
+    sessionStorage.restore = JSON.stringify(s);
+    if (s.at) teleport(...s.at);
+    else location.href = new URL("live.html", location.href).href;
+    return;
+  }
   plan.state.waypoint = s.waypoint ?? null;
+  trip.end();
+  others.clear();
   nextFix = 0;
   pendingHeight = s;
   mode(s.walking);
@@ -145,6 +188,7 @@ const state = (b) => ({
 });
 const snapshot = () =>
   JSON.stringify({
+    at: place(),
     walking,
     waypoint: plan.state.waypoint,
     view,
@@ -155,11 +199,22 @@ const snapshot = () =>
     foot: state(foot),
     drive,
   });
-const initial = snapshot();
+let initial = snapshot();
 const share = sharedSession(el("resume"), restore, message);
+if (sessionStorage.restore) {
+  const saved = JSON.parse(sessionStorage.restore);
+  delete sessionStorage.restore;
+  if (JSON.stringify(saved.at ?? null) === JSON.stringify(place())) {
+    landing = null;
+    restore(saved);
+  }
+}
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
   if (menu.open) return;
+  if (e.target.id === "place") return;
+  if (e.target.id === "googleKey") return;
+  audioFx.start();
   if (k === "m" || plan.full.active) {
     keys = {};
     if (e.repeat) return;
@@ -201,6 +256,12 @@ onkeydown = (e) => {
       message("On foot · Drag to look");
     } else message("Stop before exiting");
   }
+  if (k === "j") {
+    if (walking) message("Get back in the car to start a trip");
+    else trip.start(car.position);
+  }
+  if (k === "v") message("Sound " + (audioFx.toggle() ? "on" : "off"));
+  if (k === "b") message("Traffic " + (others.toggle() ? "on" : "off"));
   if (k === "n") plan.cycle();
   if (k === "x") plan.clear();
   if (k === "h") el("hud").hidden = !el("hud").hidden;
@@ -244,6 +305,53 @@ renderer.domElement.onpointermove = (e) => {
 let last = performance.now(),
   acc = 0;
 let nextFix = 0;
+let glance = 0;
+// Put the car in the nearest driving lane, facing the place that was asked for.
+function land() {
+  yaw = glance = 0;
+  // Arrive far enough from a large landmark to actually see it.
+  const [sx, sz] = landmarkCentre();
+  const keep = Math.hypot(landing.x - sx, landing.z - sz) < 60 ? 170 : 0;
+  const roads = stream
+    .maps()
+    .flatMap((t) => t.roads)
+    .filter(
+      (r) =>
+        roadWidth(r[4]) >= 6 &&
+        (!keep || closest([sx, sz], [r])?.gap >= keep),
+    );
+  const hit = closest([landing.x, landing.z], roads);
+  let x = landing.x,
+    z = landing.z,
+    heading = 0;
+  if (hit && hit.gap < 220) {
+    const [a, b, , , profile] = hit.segment;
+    let dx = b[0] - a[0],
+      dz = b[1] - a[1];
+    const length = Math.hypot(dx, dz);
+    dx /= length;
+    dz /= length;
+    const facing = dx * (x - hit.position[0]) + dz * (z - hit.position[1]);
+    if (!profile?.oneway && facing < 0) [dx, dz] = [-dx, -dz];
+    const lane = profile?.oneway ? 0 : roadWidth(profile) / 4;
+    x = hit.position[0] - dz * lane;
+    z = hit.position[1] + dx * lane;
+    heading = Math.atan2(-dx, -dz);
+  }
+  car.position.set(x, car.position.y, z);
+  car.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, heading);
+  // Open with the camera on the requested place; driving recentres it.
+  const toward = [landing.x - x, landing.z - z];
+  if (Math.hypot(...toward) > 25) {
+    const turn = Math.atan2(-toward[0], -toward[1]) - heading;
+    glance = yaw = Math.atan2(Math.sin(turn), Math.cos(turn));
+  }
+  car.velocity.setZero();
+  car.angularVelocity.setZero();
+  pendingHeight = { arrived: true, car: { clearance: 0.9 }, foot: {} };
+  landing = null;
+  message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
+}
 function frame(t) {
   const ready =
     !menu.open &&
@@ -252,6 +360,7 @@ function frame(t) {
       walking ? car.position : null,
     );
   if (plan.full.active) {
+    audioFx.update({ rpm: 850, speed: 0, throttle: 0, slip: 0, walking: true });
     keys = {};
     last = t;
     const focus = walking ? foot.position : car.position;
@@ -271,11 +380,14 @@ function frame(t) {
     requestAnimationFrame(frame);
     return;
   }
-  if (!ready) {
+  // An arrival picks its road only once the surroundings have all loaded.
+  if (!ready || (landing && el("stream").dataset.ready !== "true")) {
     last = t;
     requestAnimationFrame(frame);
     return;
   }
+  if (landing) land();
+  if (glance && (keys.w || keys.s)) yaw = glance = 0;
   if (pendingHeight) {
     for (const [b, s, clearance] of [
       [car, pendingHeight.car, 0.85],
@@ -288,11 +400,19 @@ function frame(t) {
           ground + (Number.isFinite(s.clearance) ? s.clearance : clearance);
       b.aabbNeedsUpdate = true;
     }
+    if (pendingHeight.arrived) initial = snapshot();
     pendingHeight = null;
   }
-  acc += Math.min(0.12, (t - last) / 1000);
+  const elapsed = Math.min(0.12, (t - last) / 1000);
+  acc += elapsed;
   last = t;
   while (acc >= 1 / 90) {
+    const focus = walking ? foot.position : car.position;
+    others.step(
+      1 / 90,
+      focus,
+      walking ? [car.position, foot.position] : [car.position],
+    );
     tick(keys, walking, yaw, fog);
     acc -= 1 / 90;
   }
@@ -303,6 +423,8 @@ function frame(t) {
     Math.floor(focus.z / 100) * 100,
   );
   terrainRoot.position.copy(origin).negate();
+  others.render(origin);
+  trip.update(elapsed, car.position);
   body.position.copy(car.position).sub(origin);
   body.quaternion.copy(car.quaternion);
   wheels.forEach((m, i) => {
@@ -316,10 +438,18 @@ function frame(t) {
     camera.position.y += 1.29;
     camera.rotation.set(view.pitch, yaw, 0, "YXZ");
   } else placeCamera(body, origin, yaw);
-  lights(drive.braking, drive.gear < 0);
+  lights(drive.braking, drive.gear < 0, dusk || fog);
   lighting.follow(camera, walking ? camera.position : body.position);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
   const inside = !walking && view.mode === 2;
+  const side = car.vectorToLocalFrame(car.velocity).x;
+  audioFx.update({
+    rpm: drive.rpm,
+    speed: Math.hypot(car.velocity.x, car.velocity.z),
+    throttle: !walking && (keys.w || keys.s) && !drive.braking ? 1 : 0,
+    slip: Math.max(0, Math.abs(side) - 1.2),
+    walking,
+  });
   windows.visible = !inside;
   dashboard.cabin.visible = inside;
   if (inside) dashboard.update(speed, drive, t, renderer, scene);
@@ -346,6 +476,9 @@ function frame(t) {
       String.fromCharCode(176);
     nextFix = t + 75;
   }
+  photoreal.update(t, origin, focus, stream.height(focus));
+  if (photoreal.active) Object.assign(scene.fog, { near: 400, far: 1100 });
+  el("stream").dataset.traffic = others.count();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

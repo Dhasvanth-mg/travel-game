@@ -167,3 +167,9 @@ Original processed camera frames from December 2018 are included in data/street.
 * 588.jpg [KartaView photo 340145137](https://api.kartaview.org/2.0/photo/340145137), State Theatre marquee.
 
 The Corner Room windows and shutters use data/street/corner.jpg, [ThecornerSC.JPG by Justkillingtime](https://commons.wikimedia.org/wiki/File:ThecornerSC.JPG), 2006, released into the public domain. The texture selects and projects the upper storey onto a 3D wall.
+
+## 3d-tiles-renderer
+Copyright NASA/JPL-Caltech and contributors. Apache License 2.0, https://github.com/NASA-AMMOS/3DTilesRendererJS. Used only when a Google Maps API key is supplied; imagery is then served by Google Map Tiles with its own terms and on-screen attribution.
+
+## Beaver Stadium outline and place search
+data/stadium.json is taken from OpenStreetMap ways 34402844 and 37121822 (ODbL). Place search uses OpenStreetMap Nominatim.

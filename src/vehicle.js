@@ -10,10 +10,10 @@ const material = (color, roughness = 0.6, metalness = 0.05) =>
     metalness,
     side: T.DoubleSide,
   });
-const paint = material(0xf05b1e, 0.3, 0.16),
+const paint = material(0xf05b1e, 0.22, 0.38),
   trim = material(0x181f25),
   rubber = material(0x15171b, 0.94),
-  glass = material(0x274051, 0.17, 0.18),
+  glass = material(0x1b2e3b, 0.06, 0.55),
   rim = material(0xbec6cc, 0.32, 0.44),
   graphite = material(0x41494e, 0.35, 0.2);
 const lamp = (color) => new T.MeshBasicMaterial({ color });
@@ -21,6 +21,20 @@ const red = lamp(0xc12016),
   stop = lamp(0x471312),
   reverse = lamp(0x7c7777),
   front = lamp(0xfef8db);
+
+// Sky reflections on the glossy parts only; the world keeps its own lighting.
+export function reflect(texture) {
+  for (const [m, strength] of [
+    [paint, 0.55],
+    [glass, 1.4],
+    [rim, 0.9],
+    [graphite, 0.4],
+  ]) {
+    m.envMap = texture;
+    m.envMapIntensity = strength;
+    m.needsUpdate = true;
+  }
+}
 
 // Bake rigid details by material. The wheels and instruments remain independent.
 export function assembly() {
@@ -306,7 +320,15 @@ export function vehicle() {
   body.add(windows);
   const tire = wheel();
   const wheels = [tire, tire.clone(), tire.clone(), tire.clone()];
-  function lights(braking, reversing) {
+  const beams = [-0.6, 0.6].map((side) => {
+    const spot = new T.SpotLight(0xfff0cf, 0, 45, 0.5, 0.6, 1.1);
+    spot.position.set(side, 0.15, -2.1);
+    spot.target.position.set(side * 1.4, -0.9, -14);
+    body.add(spot, spot.target);
+    return spot;
+  });
+  function lights(braking, reversing, dark) {
+    for (const spot of beams) spot.intensity = dark ? 90 : 0;
     red.color.set(braking ? 0xff4230 : 0xbb221c);
     stop.color.set(braking ? 0xff3429 : 0x601611);
     reverse.color.set(reversing ? 0xfffbea : 0x736f71);

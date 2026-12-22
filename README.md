@@ -24,7 +24,7 @@ The small derived fixture uses OpenStreetMap ways from https://api.openstreetmap
 
 ## Scope
 
-The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district uses 10 m terrain sampling. Lane counts and road classes inform estimated pavement widths. Mapped floor counts use 3.2 m per floor where available. Facades, tree shapes and extra street plantings are generated. The bundled extract includes 378 tree locations and 134 lamp locations. There is no bundled global elevation dataset, clutch or differential model, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
+The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district uses 10 m terrain sampling. Lane counts and road classes inform estimated pavement widths. Mapped floor counts use 3.2 m per floor where available. Facades, tree shapes and extra street plantings are generated. The bundled extract includes 378 tree locations and 134 lamp locations. There is no bundled global elevation dataset, clutch or differential model or damage yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
 
 See docs/ARCHITECTURE.md and docs/spec.md for decisions and the full roadmap. Keep regional caches outside Git, document new data rights and run the offline tests before contributing.
 
@@ -46,3 +46,9 @@ Run npm test for offline gameplay, boundary travel, reload and disconnected fall
 Use Chrome with the same profile. Drive in live.html, wait for Ready and press K. Open index.html and choose Resume last drive. L still loads the current launcher's local slot. Clearing offline maps leaves the save and current scene intact. To refresh outdated tiles, clear the maps and reopen live.html. Radio file access must be granted again after restart.
 
 Run npm run test:cache for a networked visit followed by two disconnected browser restarts in a disposable profile.
+
+J starts a timed trip to a named street nearby. Follow the orange route; arrival reports the time and average speed, and the best average is kept in the browser. X cancels. V mutes the synthesized engine, tyre, wind and impact sound, which starts after the first key or click. B turns traffic off or on. Traffic follows mapped one-way directions on loaded streets and stops for you, but ignores signals, turn rules and crossing traffic.
+
+Teleport: press the Teleport button, then pick a preset, search a place name (OpenStreetMap Nominatim) or type latitude, longitude. A waypoint on the full map also offers Teleport here. Arrivals reload in live mode and need the network. Beaver Stadium is a hand-built approximation on its mapped footprint.
+
+Google 3D buildings: in the pause menu paste your own Google Maps API key (Map Tiles API enabled, billing on). Google Photorealistic 3D Tiles then replace the generated scenery in live mode, with attribution on screen; driving and collisions still use the generated terrain and footprints, so the car may sit slightly above or below the photographed ground. The key stays in browser storage. Usage may be billed by Google.

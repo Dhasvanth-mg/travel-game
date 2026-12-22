@@ -19,6 +19,7 @@ try {
   await p.addInitScript(() => {
     window.requestAnimationFrame = (f) => (window.step = f);
   });
+  await p.addInitScript(() => (localStorage.traffic = "off"));
   await p.goto(pathToFileURL("dist/index.html").href);
   const ready = () =>
     p.waitForSelector('#stream[data-ready="true"]', { timeout: 15000 });

@@ -1,9 +1,12 @@
+import { closest } from "./routes.js";
+import { away } from "./projection.js";
 import * as C from "cannon-es";
 import * as T from "three";
 import terrain from "../data/terrain.json" with { type: "json" };
 const field = new C.Heightfield(terrain.grid, { elementSize: 10 });
 
 export function elevation(x, z) {
+  if (away) return 0;
   const distance = Math.max(Math.abs(x), Math.abs(z));
   const edge = field.getHeightAt(
     600 + Math.max(-600, Math.min(x, 600)),
@@ -81,67 +84,165 @@ export function roadWidth(profile = {}) {
     ? Math.min(17, Math.max(4.4, profile.lanes * 3.2 + 1))
     : (nominalWidth[profile.kind] ?? 7.4);
 }
-export function pavement(segments, left, top) {
-  const canvas = new OffscreenCanvas(512, 512);
+export function pavement(segments, left, top, crossings = []) {
+  const resolution =
+    Math.abs(left + 50) < 100 && Math.abs(top + 50) < 200 ? 1024 : 512;
+  const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
-  ctx.scale(512 / size, 512 / size);
-
-  const paths = new Map();
-  for (const [[x, z], [u, v], , , profile] of segments) {
+  ctx.scale(resolution / size, resolution / size);
+  const paths = new Map(),
+    roads = [],
+    nodes = new Map();
+  function within(x, z) {
+    return (
+      x >= left - 12 &&
+      x <= left + size + 12 &&
+      z >= top - 12 &&
+      z <= top + size + 12
+    );
+  }
+  for (const road of segments) {
+    const [[x, z], [u, v], , , profile] = road;
     if (
-      Math.max(x, u) < left - 11 ||
-      Math.min(x, u) > left + size + 11 ||
-      Math.max(z, v) < top - 11 ||
-      Math.min(z, v) > top + size + 11
+      Math.max(x, u) < left - 12 ||
+      Math.min(x, u) > left + size + 12 ||
+      Math.max(z, v) < top - 12 ||
+      Math.min(z, v) > top + size + 12
     )
       continue;
     const width = roadWidth(profile);
-    const key = width;
-    if (!paths.has(key)) paths.set(key, { width, path: new Path2D() });
-    const { path } = paths.get(key);
+    const len = Math.hypot(u - x, v - z);
+    if (len < 0.02) continue;
+    roads.push(road);
+    if (!paths.has(width)) paths.set(width, new Path2D());
+    const path = paths.get(width);
     path.moveTo(x - left, z - top);
     path.lineTo(u - left, v - top);
+    for (const p of road.slice(0, 2)) {
+      const k = p.join(",");
+      if (!nodes.has(k)) nodes.set(k, []);
+      nodes.get(k).push({ width, dx: (u - x) / len, dz: (v - z) / len });
+    }
   }
-  // Finish the entire curb pass before filling any road intersections.
   ctx.lineCap = "round";
-  for (const [extra, color] of [
-    [4, "#797969"],
-    [3.8, "#c9c5b8"],
-    [0.46, "#e4ded2"],
-    [0.2, "#313940"],
-    [0, "#41464b"],
-  ]) {
+  function surface(extra, color) {
     ctx.strokeStyle = color;
-    for (const { width, path } of paths.values()) {
+    for (const [width, path] of paths) {
       ctx.lineWidth = width + extra;
       ctx.stroke(path);
     }
   }
+  surface(4, "#787870");
+  surface(3.8, "#b1aca0");
+  // Wider concrete frontage and curb parking observed on West College Avenue.
+  function strip(x1, x2, z1, z2, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x1 - left, z1 - top, x2 - x1, z2 - z1);
+  }
+  if (!away && left >= -100 && left <= 0 && top >= -100 && top <= 0) {
+    strip(-12.1, -3, -81, 42, "#a69f94");
+    strip(-6.25, -3.4, -80, 41, "#5e6060");
+    strip(-6.46, -6.25, -80, 41, "#dbd1bb");
+    strip(3.6, 6.3, -80, 41, "#aba9a0");
+    for (let z = -80; z <= 41; z += 2) {
+      strip(-11.9, -6.46, z, z + 0.065, "#605e58");
+      strip(4, 6.25, z, z + 0.065, "#60605b");
+    }
+    for (const x of [-9.1, -7.2, 5.7]) strip(x, x + 0.07, -80, 41, "#797569");
+    for (let z = -73; z < 38; z += 6.6) {
+      strip(-6, -5.45, z, z + 0.135, "#dcdaca");
+      strip(-4.3, -3.65, z, z + 0.135, "#dcdaca");
+    }
+  }
+  surface(0.49, "#c5beb0");
+  surface(0.26, "#303335");
+  surface(0, "#595a5b");
   ctx.lineCap = "butt";
-  for (const [[x, z], [u, v], , , profile] of segments) {
+  for (const [a, b, , level, profile] of roads) {
     const width = roadWidth(profile);
-    if (width < 6) continue;
-    const angle = Math.atan2(u - x, v - z);
-    const line = (offset, color, dashed = false) => {
-      const dx = offset * Math.cos(angle),
-        dz = -offset * Math.sin(angle);
-      ctx.lineWidth = 0.18;
-      ctx.setLineDash(dashed ? [3, 5] : []);
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      len = Math.hypot(dx, dz);
+    function cut(p) {
+      let gap = 0;
+      for (const n of nodes.get(p.join(","))) {
+        if (Math.abs(dx * n.dz - dz * n.dx) > 0.4 * len)
+          gap = Math.max(gap, n.width / 2 + 0.85);
+      }
+      return gap;
+    }
+    const start = cut(a),
+      end = len - cut(b);
+    if (end <= start) continue;
+    ctx.save();
+    ctx.translate(a[0] - left, a[1] - top);
+    ctx.rotate(Math.atan2(dz, dx));
+    function mark(offset, color, thickness = 0.16, dashed = false) {
+      ctx.setLineDash(dashed ? [3.05, 6.1] : []);
+      ctx.lineDashOffset = start;
+      ctx.lineWidth = thickness;
       ctx.strokeStyle = color;
       ctx.beginPath();
-      ctx.moveTo(x - left + dx, z - top + dz);
-      ctx.lineTo(u - left + dx, v - top + dz);
+      ctx.moveTo(start, offset);
+      ctx.lineTo(end, offset);
       ctx.stroke();
-    };
-    if (profile?.oneway) {
-      const lanes = Math.min(5, profile.lanes ?? 2);
-      for (let i = 1; i < lanes; i++)
-        line(width * (i / lanes - 0.5), "#faf8e7", true);
-    } else {
-      line(-0.17, "#f4b642");
-      line(0.17, "#f4b642");
     }
-    for (const sign of [-1, 1]) line(sign * (width / 2 - 0.36), "#dadbd2");
+    const lanes = Math.min(5, profile?.lanes ?? (width < 6 ? 1 : 2));
+    const span = (width - 1) / lanes;
+    for (let i = 0; i < lanes; i++) {
+      for (const side of [-1, 1]) {
+        const track = span * (i + 0.5 - lanes / 2) + side * 0.81;
+        mark(track, "#1f1c2116", 0.65);
+        mark(track, "#24232b10", 0.34);
+      }
+    }
+    if (width >= 6) {
+      if (profile?.oneway) {
+        for (let i = 1; i < lanes; i++)
+          mark(span * (i - lanes / 2), "#ebe8d9", 0.145, true);
+      } else if (width >= 7) {
+        mark(-0.14, "#dba744", 0.13);
+        mark(0.14, "#dba744", 0.13);
+      }
+      for (const sign of [-1, 1])
+        mark(sign * (width / 2 - 0.32), "#d3d0c2", 0.115);
+    }
+    if (end - start > 20) {
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#3b3c3c";
+      ctx.beginPath();
+      ctx.arc(start + 6.2, 0.2 * width, 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#777470";
+      ctx.lineWidth = 0.066;
+      ctx.stroke();
+      for (let t = start + 9; t < end - 1; t += 22) {
+        ctx.fillStyle = "#272726";
+        ctx.fillRect(t, width / 2 - 0.32, 0.72, 0.27);
+        ctx.fillStyle = "#615f5c";
+        for (let i = 0; i < 5; i++)
+          ctx.fillRect(t + 0.12 * i, width / 2 - 0.32, 0.05, 0.27);
+      }
+    }
+    ctx.restore();
+  }
+  for (const [x, z] of crossings) {
+    if (!within(x, z)) continue;
+    const hit = closest([x, z], roads);
+    if (!hit || hit.gap > 1.2) continue;
+    const [a, b, , , profile] = hit.segment;
+    const radius = roadWidth(profile) / 2;
+    ctx.save();
+    ctx.translate(hit.position[0] - left, hit.position[1] - top);
+    ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    ctx.fillStyle = "#595a5b";
+    ctx.fillRect(-1.83, -radius, 3.66, 2 * radius);
+    ctx.fillStyle = "#e6e3d6";
+    for (let i = -radius + 0.24; i < radius - 0.25; i += 0.84)
+      ctx.fillRect(-1.5, i, 3, 0.4);
+    for (const sign of [-1, 1])
+      ctx.fillRect(sign * 1.6, -radius, 0.12, radius * 2);
+    ctx.restore();
   }
   return canvas.transferToImageBitmap();
 }

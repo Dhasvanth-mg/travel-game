@@ -1,7 +1,14 @@
 import geodesic from "geographiclib-geodesic";
 const earth = geodesic.Geodesic.WGS84;
-const lon0 = -77.8595 - 214 / 84400,
-  lat0 = 40.793 + 123 / 111060;
+export const HOME = [40.793 + 123 / 111060, -77.8595 - 214 / 84400];
+let [lat0, lon0] = HOME;
+// True once the frame has moved away from the bundled State College data.
+export let away = false;
+export function setOrigin(lat, lon) {
+  [lat0, lon0] = [lat, lon];
+  away = lat !== HOME[0] || lon !== HOME[1];
+}
+export const origin = () => [lat0, lon0];
 const norm = Math.hypot(0.695, 0.719);
 const east = 0.695 / norm,
   south = 0.719 / norm;
