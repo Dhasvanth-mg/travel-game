@@ -97,7 +97,7 @@ export async function relief(x, z, online) {
     const tile = tiles.get(Math.floor(i / 256) + "," + Math.floor(j / 256));
     return tile?.[(j & 255) * 256 + (i & 255)];
   }
-  return (a, b) => {
+  const read = (a, b) => {
     const [raw, v] = pixel(a, b);
     const u = wrap(raw);
     const i = Math.floor(u),
@@ -109,6 +109,16 @@ export async function relief(x, z, online) {
       dz * ((1 - dx) * sample(i, j + 1) + dx * sample(i + 1, j + 1));
     return Number.isFinite(h) ? blend(a, b, h) : elevation(a, b);
   };
+  if (!away) return read;
+  const spread = [
+    [0, 0],
+    [35, 0],
+    [-35, 0],
+    [0, 35],
+    [0, -35],
+  ];
+  return (a, b) =>
+    spread.reduce((sum, [u, v]) => sum + read(a + u, b + v), 0) / spread.length;
 }
 
 // Preserve mounted boundaries even when the network changes mid-drive.

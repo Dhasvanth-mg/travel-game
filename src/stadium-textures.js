@@ -16,7 +16,28 @@ const fill = (ctx, color, x, y, w, h) => {
   ctx.fillRect(x, y, w, h);
 };
 
+// Four bays of street frontage, 18 m long, and the light inside them.
+function frontage(ctx, lit) {
+  const signs = ["#8c2f25", "#1f4f46", "#223a63", "#2e2b29"];
+  fill(ctx, lit ? "#000" : "#38332e", 0, 0, 1024, 256);
+  for (let i = 0; i < 4; i++) {
+    const x = i * 256;
+    if (!lit) fill(ctx, signs[i], x + 10, 14, 236, 46);
+    fill(ctx, lit ? "#8a6a3c" : "#f4ead6", x + 62, 30, 132, 12);
+    fill(ctx, lit ? "#ffc97c" : "#16242c", x + 14, 72, 164, 150);
+    fill(ctx, lit ? "#c99355" : "#1b2b33", x + 188, 72, 54, 176);
+    if (lit) continue;
+    fill(ctx, "#8fb4c833", x + 14, 72, 164, 56);
+    for (const bar of [14, 96, 176]) fill(ctx, "#c9c4b8", x + bar, 72, 4, 150);
+    fill(ctx, "#c9c4b8", x + 14, 72, 164, 5);
+    fill(ctx, "#6d665c", x + 14, 222, 164, 26);
+    fill(ctx, "#d9b96a", x + 226, 158, 6, 24);
+  }
+}
+
 export const surfaces = {
+  shopfront: () => texture(1024, 256, (ctx) => frontage(ctx, false)),
+  shopglow: () => texture(1024, 256, (ctx) => frontage(ctx, true)),
   roof: () =>
     texture(64, 64, (ctx) => fill(ctx, "#ffffff", 0, 0, 64, 64)),
   // Aluminium bench rows with blue sections and stair aisles.

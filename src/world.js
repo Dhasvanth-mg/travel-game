@@ -1,7 +1,7 @@
 import { frontage } from "./frontage.js";
 import { setOrigin, away } from "./projection.js";
 import { landmarks } from "./landmarks.js";
-import { facade, roof } from "./buildings.js";
+import { facade, roof, commercial } from "./buildings.js";
 import { wallUV } from "./facade.js";
 import { plantings, details } from "./streetscape.js";
 import { clipRoad } from "./routes.js";
@@ -170,7 +170,22 @@ export function generate(key, geo, sample) {
           0x534944,
           a,
         );
-        if (l > 6)
+        if (l > 6 && !way && commercial(pts, height ?? 7)) {
+          const band = new T.BoxGeometry(0.34, 3.5, l);
+          // Repeat the frontage along the wall rather than stretching it.
+          const uv = band.attributes.uv;
+          for (let n = 0; n < 8; n++) uv.setX(n, (uv.getX(n) * l) / 18);
+          add(
+            band
+              .rotateY(a)
+              .translate(
+                (x + u) / 2 - ox,
+                Math.min(...levels) + 1.75,
+                (z + v) / 2 - oz,
+              ),
+            "shopfront",
+          );
+        } else if (l > 6)
           slab(
             (x + u) / 2,
             base + 1.43,

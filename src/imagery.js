@@ -214,8 +214,10 @@ export function paintGround(texture, pavement, x, z, size, report) {
   function paint() {
     scheduled = false;
     if (disposed) return;
-    ctx.fillStyle = "#809f58";
+    ctx.fillStyle = "#587c3c";
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    // Richer, darker orthophotos sit better beside lit geometry.
+    ctx.filter = "saturate(1.4) contrast(1.1) brightness(0.8)";
     const result = drawImagery(
       ctx,
       "naip",
@@ -223,9 +225,7 @@ export function paintGround(texture, pavement, x, z, size, report) {
       transform,
       refresh,
     );
-    // Orthophotos are bright and flat next to lit geometry.
-    ctx.fillStyle = "rgba(38, 50, 30, 0.32)";
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.filter = "none";
     ctx.drawImage(pavement, 0, 0);
     texture.needsUpdate = true;
     report(result);

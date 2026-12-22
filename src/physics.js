@@ -14,7 +14,49 @@ export class DrivingWorld extends C.World {
   }
 }
 export const world = new DrivingWorld({ gravity: new V(0, -9.81, 0) });
-world.broadphase = new C.SAPBroadphase(world);
+// Walls never collide with each other, so test only what moves under forces.
+// A dense city has thousands of them.
+class MovingPairs extends C.Broadphase {
+  collisionPairs(world, first, second) {
+    for (const a of world.bodies) {
+      if (a.type !== C.Body.DYNAMIC) continue;
+      for (const b of world.bodies) {
+        if (a === b || (b.type === C.Body.DYNAMIC && b.id < a.id)) continue;
+        if (this.needBroadphaseCollision(a, b))
+          this.intersectionTest(a, b, first, second);
+      }
+    }
+  }
+  // Suspension and camera rays stay close to the car, so keep a short list of
+  // what is nearby and rebuild it only on leaving that area or changing walls.
+  region = new C.AABB();
+  near = null;
+  aabbQuery(world, aabb, result = []) {
+    if (!this.near || !this.region.contains(aabb)) {
+      this.region.copy(aabb);
+      for (const axis of ["x", "y", "z"]) {
+        this.region.lowerBound[axis] -= 25;
+        this.region.upperBound[axis] += 25;
+      }
+      this.near = world.bodies.filter((b) => {
+        if (b.aabbNeedsUpdate) b.updateAABB();
+        return b.type !== C.Body.STATIC || b.aabb.overlaps(this.region);
+      });
+    }
+    for (const b of this.near) {
+      if (b.aabbNeedsUpdate) b.updateAABB();
+      if (b.aabb.overlaps(aabb)) result.push(b);
+    }
+    return result;
+  }
+}
+world.broadphase = new MovingPairs();
+for (const change of ["addBody", "removeBody"])
+  world.addEventListener(change, () => (world.broadphase.near = null));
+// The default contact table grows with the square of the body count and is
+// cleared every step.
+world.collisionMatrix = new C.ObjectCollisionMatrix();
+world.collisionMatrixPrevious = new C.ObjectCollisionMatrix();
 export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
   const b = new C.Body({
     mass,

@@ -10,7 +10,9 @@ const night = { value: 0 };
 export function nightLights(scene, on) {
   night.value = +on;
   scene.traverse((mesh) => {
-    if (mesh.userData.lamp) mesh.material.emissiveIntensity = on ? 3 : 0;
+    // Evening asphalt picks up a little sheen from the sky.
+    if (mesh.userData.ground) mesh.material.roughness = on ? 0.58 : 1;
+    else if (mesh.userData.lamp) mesh.material.emissiveIntensity = on ? 4 : 0;
     else if (mesh.material?.emissiveMap) mesh.material.emissiveIntensity = +on;
   });
 }
@@ -25,7 +27,7 @@ function mount(scene, tile) {
   });
   map.flipY = false;
   map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 16;
   map.needsUpdate = true;
   for (const m of tile.meshes) {
     const g = new T.BufferGeometry();
@@ -44,12 +46,17 @@ function mount(scene, tile) {
       g,
       new T.MeshStandardMaterial(
         m.color === null
-          ? { map }
+          ? { map, roughness: night.value ? 0.58 : 1 }
           : m.color === "leaves"
             ? { map: leaves(), alphaTest: 0.42, side: T.DoubleSide }
             : typeof m.color === "string"
               ? {
                   map: facadeTexture(m.color.split("|")[0]),
+                  // Curtain walls mirror the sky.
+                  ...(m.color.startsWith("facade4") && {
+                    roughness: 0.14,
+                    metalness: 0.72,
+                  }),
                   color: m.color.startsWith("photo:")
                     ? new T.Color(1.65, 1.65, 1.65)
                     : new T.Color(m.color.split("|")[1] ?? 0xffffff),
@@ -69,9 +76,10 @@ function mount(scene, tile) {
     if (m.color === null) pavementDetail(mesh.material);
     if (m.color === 0xfff1c9) {
       mesh.material.emissive.set(m.color);
-      mesh.material.emissiveIntensity = night.value * 3;
+      mesh.material.emissiveIntensity = night.value * 4;
       mesh.userData.lamp = true;
     }
+    mesh.userData.ground = m.color === null;
     mesh.castShadow = m.color !== null;
     mesh.receiveShadow = true;
     group.add(mesh);

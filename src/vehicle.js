@@ -10,7 +10,14 @@ const material = (color, roughness = 0.6, metalness = 0.05) =>
     metalness,
     side: T.DoubleSide,
   });
-const paint = material(0xf05b1e, 0.22, 0.38),
+const paint = new T.MeshPhysicalMaterial({
+    color: 0xe23a0a,
+    roughness: 0.3,
+    metalness: 0.55,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    side: T.DoubleSide,
+  }),
   trim = material(0x181f25),
   rubber = material(0x15171b, 0.94),
   glass = material(0x1b2e3b, 0.06, 0.55),
@@ -25,7 +32,7 @@ const red = lamp(0xc12016),
 // Sky reflections on the glossy parts only; the world keeps its own lighting.
 export function reflect(texture) {
   for (const [m, strength] of [
-    [paint, 0.55],
+    [paint, 1],
     [glass, 1.4],
     [rim, 0.9],
     [graphite, 0.4],
@@ -145,12 +152,16 @@ function plate() {
   map.colorSpace = T.SRGBColorSpace;
   const mesh = new T.Mesh(
     new T.PlaneGeometry(0.43, 0.17),
-    new T.MeshBasicMaterial({ map }),
+    // Dimmed so the white plate does not bloom like a lamp.
+    new T.MeshBasicMaterial({ map, color: 0xaaaaaa }),
   );
   mesh.position.set(0, -0.042, 2.129);
   return mesh;
 }
-export function vehicle() {
+export const finishes = { paint, red, stop, reverse };
+
+// A bare shell has no plate or headlight beams, for use as traffic.
+export function vehicle({ bare = false } = {}) {
   const { box, beam, add, panel, finish } = assembly();
   // Cross sections of the lower shell, measured from the chassis center.
 
@@ -291,7 +302,7 @@ export function vehicle() {
   box(trim, 0, 0.366, 1.803, 1.427, 0.042, 0.044, 0.014);
   beam(trim, [0.1, 0.381, 1.803], [-0.386, 0.434, 1.732], 0.018, 0.027);
   const body = finish();
-  body.add(plate());
+  if (!bare) body.add(plate());
   const panes = assembly();
   panes.box(paint, 0, 0.128, 0, 1.85, 0.314, 4.12, 0.105);
   panes.panel(
@@ -320,7 +331,7 @@ export function vehicle() {
   body.add(windows);
   const tire = wheel();
   const wheels = [tire, tire.clone(), tire.clone(), tire.clone()];
-  const beams = [-0.6, 0.6].map((side) => {
+  const beams = (bare ? [] : [-0.6, 0.6]).map((side) => {
     const spot = new T.SpotLight(0xfff0cf, 0, 45, 0.5, 0.6, 1.1);
     spot.position.set(side, 0.15, -2.1);
     spot.target.position.set(side * 1.4, -0.9, -14);
@@ -329,9 +340,13 @@ export function vehicle() {
   });
   function lights(braking, reversing, dark) {
     for (const spot of beams) spot.intensity = dark ? 90 : 0;
+    // Values above one are what the bloom pass picks up.
     red.color.set(braking ? 0xff4230 : 0xbb221c);
+    red.color.multiplyScalar(braking ? 4 : dark ? 2.4 : 1);
     stop.color.set(braking ? 0xff3429 : 0x601611);
+    stop.color.multiplyScalar(braking ? 4 : 1);
     reverse.color.set(reversing ? 0xfffbea : 0x736f71);
+    front.color.set(0xfef8db).multiplyScalar(dark ? 5 : 1);
   }
   return { body, windows, wheels, lights };
 }

@@ -85,8 +85,7 @@ export function roadWidth(profile = {}) {
     : (nominalWidth[profile.kind] ?? 7.4);
 }
 export function pavement(segments, left, top, crossings = []) {
-  const resolution =
-    Math.abs(left + 50) < 100 && Math.abs(top + 50) < 200 ? 1024 : 512;
+  const resolution = 1024;
   const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
   ctx.scale(resolution / size, resolution / size);

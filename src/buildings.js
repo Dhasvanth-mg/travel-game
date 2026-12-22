@@ -13,6 +13,9 @@ function extent(pts) {
 const seed = (pts, i) =>
   Math.abs(Math.round(pts[0][0] * 7 + pts[0][1] * 13) + i);
 
+export const commercial = (pts, height) =>
+  height >= 7 && extent(pts) >= 220;
+
 export function facade(pts, height, i, color) {
   const n = seed(pts, i),
     area = extent(pts);

@@ -3,6 +3,7 @@ import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
 import { vehicle, reflect } from "./vehicle.js";
 import { sound } from "./audio.js";
+import { effects } from "./effects.js";
 import { googleBuildings } from "./google.js";
 import { traffic } from "./traffic.js";
 import { trips } from "./trips.js";
@@ -21,10 +22,11 @@ import { world, car, foot, rig, tick } from "./physics";
 const el = (id) => document.getElementById(id);
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(65, 1, 0.06, 1200),
-  renderer = new T.WebGLRenderer({ antialias: true });
+  renderer = new T.WebGLRenderer({ powerPreference: "high-performance" });
 document.body.append(renderer.domElement);
+const post = effects(renderer, scene, camera);
 onresize = () => {
-  renderer.setSize(innerWidth, innerHeight);
+  post.resize();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 };
@@ -53,6 +55,7 @@ let keys = {},
   dusk = false;
 function atmosphere() {
   lighting.set(dusk, fog);
+  post.look(dusk);
   nightLights(terrainRoot, dusk);
   el("status").textContent =
     (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
@@ -349,6 +352,8 @@ function land() {
   }
   car.velocity.setZero();
   car.angularVelocity.setZero();
+  // Nothing may already be sitting where the car has just arrived.
+  others.clear();
   pendingHeight = { arrived: true, car: { clearance: 0.9 }, foot: {} };
   landing = null;
   message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
@@ -459,8 +464,14 @@ function frame(t) {
   el("gear").textContent = drive.gear < 0 ? "R" : "D" + drive.gear;
   el("rpm").textContent = Math.round(drive.rpm) + " rpm";
   el("braking").hidden = !drive.braking;
-  el("tach").firstElementChild.style.transform =
-    "scaleX(" + Math.min(1, drive.rpm / 6500) + ")";
+  el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));
+  // A wider lens and a touch of blur sell the speed.
+  const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 40) / 110);
+  const lens = 62 + rush * 16;
+  if (Math.abs(lens - camera.fov) > 0.05) {
+    camera.fov += (lens - camera.fov) * Math.min(1, elapsed * 3);
+    camera.updateProjectionMatrix();
+  }
   el("help").style.display = walking || inside || speed > 3 ? "none" : "";
   if (!el("hud").hidden && t >= nextFix) {
     const heading = walking
@@ -477,10 +488,10 @@ function frame(t) {
       String.fromCharCode(176);
     nextFix = t + 75;
   }
-  photoreal.update(t, origin, focus, stream.height(focus));
+  photoreal.update(t, origin, focus, dusk);
   if (photoreal.active) Object.assign(scene.fog, { near: 400, far: 1100 });
   el("stream").dataset.traffic = others.count();
-  renderer.render(scene, camera);
+  post.render(rush);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

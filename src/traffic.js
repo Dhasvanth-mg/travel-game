@@ -2,39 +2,47 @@ import * as C from "cannon-es";
 import * as T from "three";
 import { world } from "./physics.js";
 import { roadWidth } from "./terrain.js";
-import { assembly } from "./vehicle.js";
+import { vehicle, finishes } from "./vehicle.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const COUNT = 16;
 const colors = [0x2f5f8f, 0xd9d9d4, 0x8d2f2c, 0x2e3438, 0x6f8a63, 0xcfa23a];
-const standard = (color, roughness = 0.4) =>
-  new T.MeshStandardMaterial({ color, roughness, metalness: 0.2 });
-const glass = standard(0x1c2b36, 0.08),
-  rubber = standard(0x17191c, 0.9),
-  head = new T.MeshBasicMaterial({ color: 0xf4efd8 }),
-  tail = new T.MeshBasicMaterial({ color: 0x9c1c15 });
+const lamp = (color) => new T.MeshBasicMaterial({ color });
+const tail = lamp(0xa81d14),
+  marker = lamp(0x54120f),
+  clear = lamp(0x7c7777);
 
 function model(color) {
-  const { box, add, finish } = assembly();
-  const paint = standard(color, 0.3);
-  box(paint, 0, -0.03, 0, 1.8, 0.56, 4.15, 0.16);
-  box(glass, 0, 0.45, 0.25, 1.62, 0.46, 2.15, 0.07);
-  box(paint, 0, 0.72, 0.28, 1.58, 0.1, 1.85, 0.04);
-  for (const x of [-0.79, 0.79])
-    for (const z of [-0.6, 0.3, 1.18])
-      box(paint, x, 0.46, z, 0.08, 0.5, 0.13, 0.02);
-  for (const x of [-0.82, 0.82])
-    for (const z of [-1.34, 1.34])
-      add(
-        new T.CylinderGeometry(0.34, 0.34, 0.24, 18)
-          .rotateZ(Math.PI / 2)
-          .translate(x, -0.31, z),
-        rubber,
-      );
-  for (const x of [-0.6, 0.6]) {
-    box(head, x, 0.08, -2.09, 0.38, 0.11, 0.02);
-    box(tail, x, 0.1, 2.09, 0.4, 0.12, 0.02);
+  const { body, wheels } = vehicle({ bare: true });
+  wheels.forEach((wheel, i) => {
+    wheel.position.set(i % 2 ? 0.86 : -0.86, -0.34, i < 2 ? -1.34 : 1.34);
+    body.add(wheel);
+  });
+  const own = finishes.paint.clone();
+  own.color.set(color);
+  own.envMap = null;
+  // Own lamps, so the player's brake lights do not light every car.
+  const swap = new Map([
+    [finishes.paint, own],
+    [finishes.red, tail],
+    [finishes.stop, marker],
+    [finishes.reverse, clear],
+  ]);
+  body.updateMatrixWorld(true);
+  const batches = new Map();
+  body.traverse((m) => {
+    if (!m.isMesh) return;
+    const material = swap.get(m.material) ?? m.material;
+    if (!batches.has(material)) batches.set(material, []);
+    batches.get(material).push(m.geometry.clone().applyMatrix4(m.matrixWorld));
+  });
+  const merged = new T.Group();
+  for (const [material, parts] of batches) {
+    const mesh = new T.Mesh(mergeGeometries(parts), material);
+    mesh.castShadow = !material.isMeshBasicMaterial;
+    merged.add(mesh);
   }
-  return finish();
+  return merged;
 }
 
 // Directed links between road endpoints, so one-way streets are respected.
@@ -130,7 +138,7 @@ export function traffic(scene, stream) {
       oz = obstacle.z - car.z;
     const ahead = ox * p.dx + oz * p.dz,
       side = Math.abs(oz * p.dx - ox * p.dz);
-    return ahead > 0.5 && ahead < 6 + car.speed * 1.2 && side < 2.1;
+    return ahead > 0.5 && ahead < 7.5 + car.speed * 1.2 && side < 2.1;
   }
 
   function step(dt, focus, obstacles) {

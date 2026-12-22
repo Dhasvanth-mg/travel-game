@@ -1,11 +1,44 @@
 import * as T from "three";
+
+const looks = {
+  day: {
+    horizon: 0xcbe2f5,
+    zenith: 0x1f62c0,
+    sun: 0xffdcaa,
+    power: 3,
+    sky: 0xdbe6f4,
+    ground: 0xa08a68,
+    fill: 1.4,
+    environment: 0.7,
+    cloud: 0xffffff,
+    shade: 0xa6bbd8,
+    floor: 0x45423b,
+    from: [-0.62, 0.58, 0.52],
+  },
+  dusk: {
+    horizon: 0xff9a66,
+    zenith: 0x1d2663,
+    sun: 0xff7632,
+    power: 2.6,
+    sky: 0xa3a8cf,
+    ground: 0x56423c,
+    fill: 1.05,
+    environment: 0.6,
+    cloud: 0xffae8c,
+    shade: 0x57406f,
+    floor: 0x1a1218,
+    from: [-0.3, 0.14, -1],
+  },
+};
+
 export function daylight(scene, renderer, reflect = () => {}) {
-  const sun = new T.DirectionalLight(0xffeed4, 2);
-  const fill = new T.HemisphereLight(0xe6f3ff, 0xe6c7a3, 2);
+  const sun = new T.DirectionalLight();
+  const fill = new T.HemisphereLight();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 3;
   Object.assign(sun.shadow.camera, {
     left: -42,
     right: 42,
@@ -17,11 +50,13 @@ export function daylight(scene, renderer, reflect = () => {}) {
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.029;
   sun.shadow.bias = -0.00032;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMapping = T.NeutralToneMapping;
   const direction = new T.Vector3();
   const colors = {
     horizon: { value: new T.Color() },
     zenith: { value: new T.Color() },
+    cloudLight: { value: new T.Color() },
+    cloudShade: { value: new T.Color() },
     light: { value: direction },
     cover: { value: 0.5 },
   };
@@ -35,7 +70,7 @@ export function daylight(scene, renderer, reflect = () => {}) {
         "varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
       fragmentShader: `
    varying vec3 ray;
-   uniform vec3 horizon,zenith,light;
+   uniform vec3 horizon,zenith,light,cloudLight,cloudShade;
    uniform float cover;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){
@@ -51,12 +86,16 @@ export function daylight(scene, renderer, reflect = () => {}) {
    void main(){
     vec3 d=normalize(ray);
     float glow=max(dot(d,normalize(light)),0.);
-    vec3 sky=mix(horizon,zenith,pow(clamp(d.y,0.,1.),.55));
-    sky+=vec3(1.,.72,.39)*(.38*pow(glow,18.)+.85*pow(glow,550.)+3.*smoothstep(.99975,.99989,glow));
-    float puff=fbm(d.xz/(max(d.y,0.)+.13)*1.35);
-    float cloud=smoothstep(1.-cover,1.22-cover,puff)*smoothstep(.015,.2,d.y);
-    vec3 lit=mix(horizon,vec3(1.),.55)+vec3(.35,.18,.08)*pow(glow,6.);
-    sky=mix(sky,lit*mix(1.,.78,smoothstep(.55,.85,puff)),cloud*.92);
+    vec3 sky=mix(horizon,zenith,pow(clamp(d.y,0.,1.),.45));
+    sky+=vec3(1.,.6,.28)*(.28*pow(glow,8.)+.6*pow(glow,160.));
+    sky+=vec3(1.,.88,.66)*7.*smoothstep(.99968,.99986,glow);
+    vec2 uv=d.xz/(max(d.y,0.)+.13)*1.35;
+    float puff=fbm(uv);
+    float cloud=smoothstep(1.-cover,1.2-cover,puff)*smoothstep(.015,.2,d.y);
+    // Edges facing the sun catch the light.
+    float lit=clamp((puff-fbm(uv+light.xz*.2))*4.+.55,0.,1.);
+    vec3 body=mix(cloudShade,cloudLight,lit)+vec3(1.,.5,.2)*pow(glow,10.)*.5;
+    sky=mix(sky,body,cloud*.93);
     gl_FragColor=vec4(sky,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -65,26 +104,34 @@ export function daylight(scene, renderer, reflect = () => {}) {
   );
   dome.renderOrder = -1;
   scene.add(dome, sun, sun.target, fill);
-  // The sky alone is baked into a reflection map for paint and glass.
+  // Sky over a dark floor is baked into reflections, giving paint a horizon.
   const pmrem = new T.PMREMGenerator(renderer),
     mirror = new T.Scene();
-  mirror.add(new T.Mesh(dome.geometry, dome.material));
+  const floor = new T.Mesh(
+    new T.CircleGeometry(205, 48).rotateX(-Math.PI / 2).translate(0, -5, 0),
+    new T.MeshBasicMaterial(),
+  );
+  mirror.add(new T.Mesh(dome.geometry, dome.material), floor);
   let reflection;
   function set(dusk, fog) {
-    colors.horizon.value.set(fog ? 0xc1c7c6 : dusk ? 0xffc099 : 0xe5f0f0);
-    colors.zenith.value.set(fog ? 0x96a7b3 : dusk ? 0x516699 : 0x428bca);
-    scene.fog = new T.Fog(colors.horizon.value, fog ? 5 : 110, fog ? 60 : 330);
-    fill.intensity = dusk ? 0.8 : 1.8;
-    fill.color.set(dusk ? 0xb9c2ea : 0xdcecff);
-    sun.intensity = fog ? 0.62 : dusk ? 1.9 : 2.8;
-    sun.color.set(dusk ? 0xff995d : 0xffeed4);
-    direction
-      .set(dusk ? -0.36 : -0.68, dusk ? 0.16 : 1, dusk ? -1 : 0.48)
-      .normalize();
-    renderer.toneMappingExposure = dusk ? 0.95 : 1.08;
+    const look = looks[dusk ? "dusk" : "day"];
+    colors.horizon.value.set(fog ? 0xc1c7c6 : look.horizon);
+    colors.zenith.value.set(fog ? 0x96a7b3 : look.zenith);
+    colors.cloudLight.value.set(look.cloud);
+    colors.cloudShade.value.set(look.shade);
     colors.cover.value = fog ? 0.75 : 0.5;
+    scene.fog = new T.Fog(colors.horizon.value, fog ? 5 : 95, fog ? 70 : 360);
+    fill.color.set(look.sky);
+    fill.groundColor.set(look.ground);
+    fill.intensity = look.fill;
+    sun.color.set(look.sun);
+    sun.intensity = fog ? 0.7 : look.power;
+    direction.set(...look.from).normalize();
+    floor.material.color.set(look.floor);
     reflection?.dispose();
     reflection = pmrem.fromScene(mirror, 0, 0.1, 500);
+    scene.environment = reflection.texture;
+    scene.environmentIntensity = look.environment;
     reflect(reflection.texture);
   }
   function follow(camera, focus) {

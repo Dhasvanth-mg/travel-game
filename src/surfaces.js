@@ -1,4 +1,5 @@
 import * as T from "three";
+import { keepStreet } from "./hybrid.js";
 
 function randomSequence() {
   let state = 573;
@@ -33,9 +34,10 @@ export function pavementDetail(material) {
       float grit=texture2D(surfaceNoise,vMapUv*22.).r-.5;
       float wear=texture2D(surfaceNoise,vMapUv*3.).r-.5;
       float stain=texture2D(surfaceNoise,vMapUv).r-.5;
-      diffuseColor.rgb *= 1.+grit*.80+wear*.29+stain*.19;
+      diffuseColor.rgb *= 1.+grit*.45+wear*.24+stain*.17;
    `,
       );
+    keepStreet(shader);
   };
 }
 

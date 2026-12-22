@@ -20,6 +20,23 @@ export function cameraRig(camera, canvas) {
       12,
     );
   };
+  let trail = null,
+    before = 0;
+  // Ease after the car through turns; jumps such as loading snap straight.
+  function follow(target) {
+    const now = performance.now(),
+      dt = Math.min(0.1, (now - before) / 1000);
+    before = now;
+    const turn =
+      trail === null
+        ? 0
+        : Math.atan2(Math.sin(target - trail), Math.cos(target - trail));
+    trail =
+      trail === null || Math.abs(turn) > 1.2
+        ? target
+        : trail + turn * (1 - Math.exp(-dt * 7));
+    return trail;
+  }
   function hood(body, yaw, pitch) {
     camera.position
       .set(0, 0.623, -1.005)
@@ -39,7 +56,8 @@ export function cameraRig(camera, canvas) {
       return;
     }
     if (view.mode === 1) return hood(body, yaw, view.pitch);
-    const angle = heading.setFromQuaternion(body.quaternion, "YXZ").y + yaw;
+    const angle =
+      follow(heading.setFromQuaternion(body.quaternion, "YXZ").y) + yaw;
     const pitch = 0.29 + view.pitch;
     aim.copy(body.position);
     aim.y += 0.59;

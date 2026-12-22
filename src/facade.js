@@ -16,6 +16,7 @@ const textures = new Map();
 const glows = new Map();
 // A matching mask of lamp-lit windows for the generated facades.
 export function windowGlow(key) {
+  if (key === "shopfront") return facadeTexture("shopglow");
   if (!key.startsWith("facade")) return null;
   if (glows.has(key)) return glows.get(key);
   const variant = Number(key.at(-1));

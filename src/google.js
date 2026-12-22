@@ -6,6 +6,8 @@ import {
 } from "3d-tiles-renderer/plugins";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { origin } from "./projection.js";
+import terrain from "../data/terrain.json" with { type: "json" };
+import { clip, cutStreet, paintStreets } from "./hybrid.js";
 
 // Matches the axes used by projection.js.
 const length = Math.hypot(0.695, 0.719);
@@ -46,23 +48,20 @@ const surfaces = (group, x, z) => {
   return probe.intersectObject(group, true);
 };
 
-// Outside its 3D cities Google serves flat satellite imagery. Only geometry
-// standing above the street where the map has buildings counts as coverage.
-export function hasBuildings(group, street, footprints) {
-  let sampled = 0,
-    raised = 0;
-  // Each footprint may carry its own ground height, so hills are not roofs.
-  for (const [x, z, ground = street] of footprints) {
-    const hit = surfaces(group, x, z)[0];
-    if (!hit) continue;
-    sampled++;
-    if (hit.point.y - ground > 4) raised++;
-  }
-  return raised >= 3 && raised >= sampled * 0.3;
+// Outside its 3D cities Google serves flat satellite imagery. Real 3D has
+// walls, so neighbouring samples jump in height; draped hills do not.
+export function isSolid(heights, width) {
+  let walls = 0;
+  heights.forEach((y, i) => {
+    if (y === undefined) return;
+    for (const j of [i % width < width - 1 ? i + 1 : -1, i + width])
+      if (heights[j] !== undefined && Math.abs(heights[j] - y) > 6) walls++;
+  });
+  return walls >= 5;
 }
 
-// Google Photorealistic 3D Tiles replace the generated scenery visually.
-// Driving and collisions still use the terrain and footprints underneath.
+// Google Photorealistic 3D Tiles supply the buildings. Driving, collisions and
+// the street surface still come from the generated world underneath.
 export function googleBuildings(
   scene,
   camera,
@@ -103,20 +102,35 @@ export function googleBuildings(
       ),
     }),
   );
-  tiles.errorTarget = 12;
+  tiles.errorTarget = 14;
   tiles.setCamera(camera);
   scene.add(tiles.group);
   const frame = localFrame();
   const state = { active: false, update };
-  let lift = null,
-    probed = 0,
+  const tint = new T.Color();
+  // Google heights are above the ellipsoid and ours above the downtown
+  // elevation, so the shift is close to minus that, give or take the geoid.
+  const guess = -terrain.base;
+  let lift = guess,
+    fitted = false,
     loaded = 0,
     told = false,
-    failed = false;
-  // The photographs already contain their lighting.
+    failed = false,
+    evening,
+    scan = null,
+    diffs = [],
+    points = [],
+    listed = 0,
+    measured = 0,
+    refreshed = 0,
+    settled = false,
+    painted = "",
+    corner = [0, 0];
   tiles.addEventListener("load-model", ({ scene: model }) =>
     model.traverse((m) => {
-      if (m.material) m.material.toneMapped = false;
+      if (!m.material) return;
+      m.material.color.copy(tint);
+      m.material.onBeforeCompile = cutStreet;
     }),
   );
   tiles.addEventListener("load-error", () => {
@@ -126,64 +140,113 @@ export function googleBuildings(
   });
   const list = [];
 
-  // Centres of the mapped buildings close to the player, in rendered space.
-  function nearby(focus, offset) {
-    return stream
-      .maps()
-      .flatMap((m) => m.outlines)
-      .map((pts) =>
-        [0, 1].map((k) => pts.reduce((sum, v) => sum + v[k], 0) / pts.length),
-      )
-      .filter(([x, z]) => Math.hypot(x - focus.x, z - focus.z) < 120)
-      .slice(0, 40)
-      .map(([x, z]) => [x - offset.x, z - offset.z, stream.height({ x, z })]);
-  }
-
   function place(offset) {
     const m = frame.clone();
     m.elements[12] -= offset.x;
-    m.elements[13] += lift ?? 0;
+    m.elements[13] += lift;
     m.elements[14] -= offset.z;
     m.decompose(tiles.group.position, tiles.group.quaternion, tiles.group.scale);
     tiles.group.updateMatrixWorld(true);
   }
 
-  // Line the photographed ground up with the ground being driven on.
-  function update(t, offset, focus, ground) {
+  // Line the photographed ground up with the ground being driven on. A ray or
+  // two per frame keeps this from stalling; bumps such as cars are outvoted.
+  function align(t, offset, focus) {
+    // A ray through a detailed city is costly; ease off once lined up.
+    if (fitted && t < measured) return;
+    measured = t + (settled ? 1000 : 150);
+    if (t > listed) {
+      listed = t + 2000;
+      points = stream
+        .maps()
+        .flatMap((m) => m.roads)
+        .map(([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+        .filter(([x, z]) => Math.hypot(x - focus.x, z - focus.z) < 60);
+    }
+    for (let n = fitted ? 1 : 12; n > 0; n--) {
+      const [x, z] = points.length
+        ? points[(Math.random() * points.length) | 0]
+        : [focus.x + Math.random() * 20 - 10, focus.z + Math.random() * 20 - 10];
+      const ground = stream.height({ x, z });
+      if (!Number.isFinite(ground)) continue;
+      const hits = surfaces(tiles.group, x - offset.x, z - offset.z);
+      if (!hits.length) continue;
+      loaded ||= t;
+      diffs.push(ground - hits[hits.length - 1].point.y);
+    }
+    if (diffs.length < 12) return;
+    const d = diffs.sort((a, b) => a - b)[8];
+    diffs = [];
+    settled = Math.abs(d) < 1;
+    const next = lift + (!fitted || Math.abs(d) > 4 ? d : d * 0.3);
+    // Coarse whole-globe tiles can be kilometres out. Following one would move
+    // the city out of view, and nothing finer would ever load.
+    if (Math.abs(next - guess) > 200) return;
+    lift = next;
+    fitted = true;
+  }
+
+  // Look for walls around the player, a few rays per frame.
+  function look(offset, focus) {
+    scan ??= { x: focus.x - 80, z: focus.z - 80, y: [], i: 0 };
+    for (let n = 0; n < 2 && scan.i < 81; n++, scan.i++) {
+      const hit = surfaces(
+        tiles.group,
+        scan.x + 20 * (scan.i % 9) - offset.x,
+        scan.z + 20 * Math.floor(scan.i / 9) - offset.z,
+      )[0];
+      scan.y[scan.i] = hit?.point.y;
+    }
+    if (scan.i < 81) return false;
+    const solid = isSolid(scan.y, 9);
+    scan = null;
+    return solid;
+  }
+
+  function update(t, offset, focus, dusk) {
     place(offset);
     camera.updateMatrixWorld();
-    tiles.setResolutionFromRenderer(camera, renderer);
-    tiles.update();
-    if (t > probed && Number.isFinite(ground)) {
-      probed = t + 1000;
-      const hits = surfaces(
-        tiles.group,
-        focus.x - offset.x,
-        focus.z - offset.z,
-      );
-      if (hits.length) {
-        loaded ||= t;
-        // The lowest surface is the street, not a tree or roof above it.
-        const surface = hits[hits.length - 1].point.y;
-        const next = (lift ?? 0) + ground - surface;
-        lift =
-          lift === null || Math.abs(next - lift) > 4
-            ? next
-            : lift + (next - lift) * 0.25;
-        place(offset);
-        state.active ||= hasBuildings(
-          tiles.group,
-          ground,
-          nearby(focus, offset),
-        );
-        if (!state.active && !told && t - loaded > 15000) {
-          told = true;
-          message("No Google 3D buildings here · Showing the map's", 6000);
-        }
+    // Choosing tiles walks thousands of them, which ten times a second covers.
+    if (t > refreshed) {
+      refreshed = t + 100;
+      tiles.setResolutionFromRenderer(camera, renderer);
+      tiles.update();
+    }
+    if (dusk !== evening) {
+      evening = dusk;
+      // The photographs were taken in daylight; grade them toward sunset.
+      tint.set(dusk ? 0xa8869c : 0xffffff);
+      tiles.group.traverse((m) => m.material?.color.copy(tint));
+    }
+    align(t, offset, focus);
+    if (!state.active && fitted) {
+      state.active = look(offset, focus);
+      if (!state.active && !told && loaded && t - loaded > 15000) {
+        told = true;
+        message("No Google 3D buildings here · Showing the map's", 6000);
       }
     }
-    generated.visible = !state.active;
     tiles.group.visible = state.active;
+    clip.uHybrid.value = +state.active;
+    generated.traverse((m) => {
+      if (m.isMesh) m.visible = !state.active || !!m.userData.ground;
+    });
+    if (state.active) {
+      const x = Math.round(focus.x / 20) * 20,
+        z = Math.round(focus.z / 20) * 20;
+      const stamp = x + "," + z + "," + stream.revision();
+      if (stamp !== painted) {
+        painted = stamp;
+        corner = paintStreets(
+          stream.maps().flatMap((m) => m.roads),
+          stream.height,
+          x,
+          z,
+          stream.height(focus) || 0,
+        );
+      }
+      clip.uCorner.value.set(corner[0] - offset.x, corner[1] - offset.z);
+    }
     list.length = 0;
     tiles.getAttributions(list);
     credit.hidden = !state.active;
