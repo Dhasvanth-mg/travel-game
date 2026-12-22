@@ -12,5 +12,7 @@ assert(drive.gear >= 2 && car.velocity.z < -15);
 for (let i = 0; i < 240; i++) tick({ " ": true }, false, 0, false);
 console.log("stop", car.velocity.z);
 assert(Math.abs(car.velocity.z) < 0.3);
+assert(drive.braking);
 for (let i = 0; i < 150; i++) tick({ s: true }, false, 0, false);
+assert(!drive.braking);
 assert(drive.gear === -1 && car.velocity.z > 3);

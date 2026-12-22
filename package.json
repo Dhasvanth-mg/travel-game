@@ -10,7 +10,8 @@
     "build": "node tools/build.js",
     "test:live": "npm run build && node tests/realtime.js",
     "test:online": "npm run build && node tests/online.js",
-    "test:cache": "npm run build && node tests/cache.js"
+    "test:cache": "npm run build && node tests/cache.js",
+    "test:views": "npm run build && node tests/views.js"
   },
   "repository": {
     "type": "git",

@@ -26,6 +26,7 @@ export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
   return b;
 }
 export const car = box(0, 1, 0, 1.84, 0.78, 4.2, 0, 1200);
+car.collisionFilterGroup = 2;
 car.linearDamping = 0.09;
 export const rig = new C.RaycastVehicle({
   chassisBody: car,
@@ -74,6 +75,7 @@ export function tick(keys, walking, yaw, wet) {
     walking || keys[" "],
     1 / 90,
   );
+  drive.braking = braking;
   for (let i = 0; i < 4; i++) {
     rig.wheelInfos[i].frictionSlip = wet ? 1 : 2;
     rig.setBrake(braking ? 35 : 0, i);

@@ -21,14 +21,15 @@ function mount(scene, tile) {
       const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
     }
-    group.add(
-      new T.Mesh(
-        g,
-        new T.MeshStandardMaterial(
-          m.color === null ? { map } : { color: m.color },
-        ),
+    const mesh = new T.Mesh(
+      g,
+      new T.MeshStandardMaterial(
+        m.color === null ? { map } : { color: m.color },
       ),
     );
+    mesh.castShadow = m.color !== null;
+    mesh.receiveShadow = true;
+    group.add(mesh);
   }
   const bodies = tile.boxes.map((args) => box(...args));
   const [x, z] = tile.key.split(",").map((v) => Number(v) * size);

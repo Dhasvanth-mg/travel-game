@@ -1,3 +1,6 @@
+import { vehicle } from "./vehicle.js";
+import { cameraRig, modes } from "./camera.js";
+import { daylight } from "./light.js";
 import { navigation } from "./projection.js";
 import { sharedSession } from "./session.js";
 import { drive } from "./drivetrain.js";
@@ -15,55 +18,23 @@ onresize = () => {
   camera.updateProjectionMatrix();
 };
 onresize();
-const sun = new T.DirectionalLight(0xffe4bb, 2),
-  sky = new T.HemisphereLight(0xe6f6ff, 0xffdfc2, 2);
-sun.position.set(40, 60, -25);
-scene.add(sun, sky);
+const lighting = daylight(scene, renderer);
+const { view, position: placeCamera } = cameraRig(camera, renderer.domElement);
 // Only the rendered world moves. Physics and saves retain double precision coordinates.
 const terrainRoot = new T.Group(),
   origin = new T.Vector3();
 scene.add(terrainRoot);
 const stream = district(terrainRoot);
 stream(car.position);
-const body = new T.Group();
-scene.add(body);
-function part(x, y, z, w, h, d, color) {
-  const m = new T.Mesh(
-    new T.BoxGeometry(w, h, d),
-    new T.MeshStandardMaterial({ color }),
-  );
-  m.position.set(x, y, z);
-  body.add(m);
-}
-part(0, 0, 0, 1.84, 0.58, 4.2, 0xde5429);
-part(0, 0.54, 0.18, 1.59, 0.53, 2.52, 0x203747);
-part(0, 0.83, 0.18, 1.65, 0.09, 2.6, 0xf37536);
-part(0, -0.18, 2.11, 1.86, 0.15, 0.09, 0x22282c);
-part(0, 0, 2.11, 0.42, 0.15, 0.04, 0xffedc7);
-for (let s of [-1, 1]) {
-  part(s * 0.68, 0.13, 2.11, 0.42, 0.14, 0.04, 0xb01010);
-  part(s * 0.68, 0.13, -2.11, 0.42, 0.14, 0.04, 0xffefc4);
-  for (let z of [-1, 0.3, 1.4])
-    part(s * 0.8, 0.53, z, 0.06, 0.55, 0.09, 0xd85626);
-}
-const wheels = rig.wheelInfos.map(() => {
-  let m = new T.Mesh(
-    new T.CylinderGeometry(0.34, 0.34, 0.24, 20).rotateZ(Math.PI / 2),
-    new T.MeshStandardMaterial({ color: 0x181922 }),
-  );
-  scene.add(m);
-  return m;
-});
+const { body, wheels, lights } = vehicle();
+scene.add(body, ...wheels);
 let keys = {},
   walking = false,
   yaw = 0,
   fog = false,
   dusk = false;
 function atmosphere() {
-  scene.background = new T.Color(dusk ? 0xe39778 : 0x9acbec);
-  scene.fog = new T.Fog(scene.background, fog ? 4 : 90, fog ? 65 : 180);
-  sky.intensity = dusk ? 0.85 : 2;
-  sun.intensity = dusk ? 1 : 2.2;
+  lighting.set(dusk, fog);
   el("status").textContent =
     (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
 }
@@ -100,6 +71,7 @@ function mode(on) {
     else world.removeBody(foot);
   }
   walking = on;
+  view.pitch = 0;
 }
 let pendingHeight = null;
 function restore(s) {
@@ -115,6 +87,7 @@ function restore(s) {
     b.aabbNeedsUpdate = true;
   }
   ({ yaw, dusk, fog } = s);
+  Object.assign(view, s.view ?? { mode: 0, pitch: 0, range: 6.3 });
   atmosphere();
 }
 const state = (b) => ({
@@ -127,6 +100,7 @@ const state = (b) => ({
 const snapshot = () =>
   JSON.stringify({
     walking,
+    view,
     yaw,
     dusk,
     fog,
@@ -140,6 +114,11 @@ onkeydown = (e) => {
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (e.repeat) return;
+  if (k === "c" && !walking) {
+    view.mode = (view.mode + 1) % modes.length;
+    yaw = view.pitch = 0;
+    message(modes[view.mode] + " camera");
+  }
   if (k === "e") {
     if (walking) {
       if (foot.position.distanceTo(car.position) < 3.3) {
@@ -185,7 +164,15 @@ onkeydown = (e) => {
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 onblur = () => (keys = {});
 renderer.domElement.onpointermove = (e) => {
-  if (e.buttons === 1) yaw -= e.movementX * 0.005;
+  if (e.buttons !== 1) return;
+  yaw -= e.movementX * 0.005;
+  const orbit = !walking && view.mode === 0;
+  view.pitch = T.MathUtils.clamp(
+    view.pitch + e.movementY * (orbit ? 0.004 : -0.004),
+    orbit ? -0.38 : -1.35,
+    1.12,
+  );
+  if (!walking && !orbit) yaw = T.MathUtils.clamp(yaw, -1.35, 1.35);
 };
 let last = performance.now(),
   acc = 0;
@@ -239,15 +226,10 @@ function frame(t) {
   if (walking) {
     camera.position.copy(foot.position).sub(origin);
     camera.position.y += 1.29;
-    camera.rotation.set(0, yaw, 0, "YXZ");
-  } else {
-    const angle =
-      yaw + new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
-    camera.position
-      .set(7 * Math.sin(angle), 3, 7 * Math.cos(angle))
-      .add(body.position);
-    camera.lookAt(body.position.x, body.position.y + 0.65, body.position.z);
-  }
+    camera.rotation.set(view.pitch, yaw, 0, "YXZ");
+  } else placeCamera(body, origin, yaw);
+  lights(drive.braking, drive.gear < 0);
+  lighting.follow(camera, walking ? camera.position : body.position);
   el("speed").textContent = walking
     ? "On foot"
     : Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6) +
