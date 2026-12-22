@@ -93,3 +93,24 @@ export async function relief(x, z) {
     return Number.isFinite(h) ? blend(a, b, h) : elevation(a, b);
   };
 }
+
+// Preserve mounted boundaries even when the network changes mid-drive.
+// Corrections fade over a tile, including at arbitrary building sample points.
+export function matchEdges(sample, anchors) {
+  const offsets = anchors.map(([x, z, h]) => [x, z, h - sample(x, z)]);
+  if (!offsets.some((a) => Math.abs(a[2]) > 0.0001)) return sample;
+  return (x, z) => {
+    const h = sample(x, z);
+    let sum = 0,
+      total = 0;
+    for (const [u, v, delta] of offsets) {
+      const d = Math.hypot(u - x, v - z);
+      if (d === 0) return h + delta;
+      if (d >= 100) continue;
+      const weight = (1 / d - 0.01) ** 2;
+      sum += weight * delta;
+      total += weight;
+    }
+    return h + sum / (total + 0.001);
+  };
+}

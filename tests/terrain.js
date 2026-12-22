@@ -78,3 +78,12 @@ for (const x of [500, 600, 700, 800]) {
     ) < 0.001,
   );
 }
+
+import { matchEdges } from "../src/relief.js";
+const anchors = Array.from({ length: 11 }, (_, n) => [1200, n * 10, 45 + n]);
+const fallback = matchEdges(elevation, anchors);
+const edgeMesh = ground(1200, 0, fallback);
+for (const [x, z, h] of anchors) {
+  assert.equal(edgeMesh.attributes.position.getY((z / 10) * 11), h);
+  assert.equal(fallback(x + 100, z), elevation(x + 100, z));
+}

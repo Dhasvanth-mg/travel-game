@@ -67,7 +67,24 @@ export function district(scene) {
     const next = missing[0];
     if (!busy && next) {
       busy = true;
-      worker.postMessage({ key: next, online });
+      const anchors = [];
+      if (online) {
+        const [i, j] = next.split(",").map(Number);
+        for (let a = -1; a <= 1; a++)
+          for (let b = -1; b <= 1; b++) {
+            const neighbor = sources.get(i + a + "," + (j + b));
+            if (!neighbor) continue;
+
+            // The shared strip is an edge for cardinal neighbors and a single corner otherwise.
+
+            for (let n = 0; n <= (a && b ? 0 : 10); n++) {
+              const x = i * size + (a ? Math.max(0, a) * size : n * 10);
+              const z = j * size + (b ? Math.max(0, b) * size : n * 10);
+              anchors.push([x, z, neighbor.height(x, z)]);
+            }
+          }
+      }
+      worker.postMessage({ key: next, online, anchors });
     }
     display.textContent =
       (online ? "Live / " : "Offline / ") +

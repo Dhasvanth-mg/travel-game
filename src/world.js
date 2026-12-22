@@ -1,4 +1,4 @@
-import { relief } from "./relief.js";
+import { relief, matchEdges } from "./relief.js";
 import { streets } from "./geography.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -141,7 +141,7 @@ export function generate(key, geo, sample) {
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   return { key, boxes, meshes, bitmap: pavement(segments, x, z) };
 }
-self.onmessage = async ({ data: { key, online } }) => {
+self.onmessage = async ({ data: { key, online, anchors } }) => {
   const [x, z] = key.split(",").map((v) => Number(v) * size);
   const outside = Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 200;
   const distance = Math.max(Math.abs(x + 50), Math.abs(z + 50));
@@ -149,7 +149,7 @@ self.onmessage = async ({ data: { key, online } }) => {
     online && outside ? streets(x, z) : null,
     online && distance >= 550 ? relief(x, z).catch(() => null) : null,
   ]);
-  const sample = measured ?? elevation;
+  const sample = matchEdges(measured ?? elevation, anchors);
   let tile;
   try {
     tile = generate(key, geo, sample);
