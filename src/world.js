@@ -22,6 +22,8 @@ data.blocks.forEach((b, i) => {
 });
 export function generate(key, geo, sample) {
   const [x, z] = key.split(",").map((n) => Number(n) * size);
+  const ox = x,
+    oz = z;
   const boxes = [];
   const box = (...args) => boxes.push(args);
   const batches = new Map();
@@ -30,7 +32,7 @@ export function generate(key, geo, sample) {
     batches.get(c).push(g);
   }
   function slab(x, y, z, w, h, d, c, a = 0, solid = false) {
-    add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x, y, z), c);
+    add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
   const segments = geo?.roads ?? [...roads];
@@ -68,9 +70,9 @@ export function generate(key, geo, sample) {
         slab(u, y + 1, v, 0.55, 4, 0.55, 0x624331, 0, true);
         add(
           new T.ConeGeometry(2 + random() * 2, 6 + random() * 4, 7).translate(
-            u,
+            u - ox,
             y + 5,
-            v,
+            v - oz,
           ),
           i % 2 ? 0x386148 : 0x57794c,
         );
@@ -81,7 +83,9 @@ export function generate(key, geo, sample) {
     const levels = pts.map(([x, z]) => sample(x, z)),
       base = Math.min(...levels) - 1,
       h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
-    const shape = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)));
+    const shape = new T.Shape(
+      pts.map(([x, z]) => new T.Vector2(x - ox, oz - z)),
+    );
     add(
       new T.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false })
         .rotateX(-Math.PI / 2)

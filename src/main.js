@@ -18,7 +18,11 @@ const sun = new T.DirectionalLight(0xffe4bb, 2),
   sky = new T.HemisphereLight(0xe6f6ff, 0xffdfc2, 2);
 sun.position.set(40, 60, -25);
 scene.add(sun, sky);
-const stream = district(scene);
+// Only the rendered world moves. Physics and saves retain double precision coordinates.
+const terrainRoot = new T.Group(),
+  origin = new T.Vector3();
+scene.add(terrainRoot);
+const stream = district(terrainRoot);
 stream(car.position);
 const body = new T.Group();
 scene.add(body);
@@ -214,16 +218,23 @@ function frame(t) {
     tick(keys, walking, yaw, fog);
     acc -= 1 / 90;
   }
-  body.position.copy(car.position);
+  const focus = walking ? foot.position : car.position;
+  origin.set(
+    Math.floor(focus.x / 100) * 100,
+    0,
+    Math.floor(focus.z / 100) * 100,
+  );
+  terrainRoot.position.copy(origin).negate();
+  body.position.copy(car.position).sub(origin);
   body.quaternion.copy(car.quaternion);
   wheels.forEach((m, i) => {
     rig.updateWheelTransform(i);
     let w = rig.wheelInfos[i].worldTransform;
-    m.position.copy(w.position);
+    m.position.copy(w.position).sub(origin);
     m.quaternion.copy(w.quaternion);
   });
   if (walking) {
-    camera.position.copy(foot.position);
+    camera.position.copy(foot.position).sub(origin);
     camera.position.y += 1.29;
     camera.rotation.set(0, yaw, 0, "YXZ");
   } else {

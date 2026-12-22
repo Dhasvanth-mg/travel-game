@@ -64,6 +64,29 @@ try {
       .evaluate((e) => e.dataset.keys.split(";").length),
     25,
   );
+  // Exercise rendering and the suspension solver far beyond float32 centimetre precision.
+  await p.keyboard.press("r");
+  await run(1);
+  await p.keyboard.press("k");
+  await p.evaluate(() => {
+    const s = JSON.parse(localStorage.district1);
+    s.car.position = { x: 9000000.125, y: 1, z: -4000095.25 };
+    s.car.clearance = 0.85;
+    localStorage.district1 = JSON.stringify(s);
+  });
+  await p.keyboard.press("l");
+  await run(1);
+  await p.keyboard.down("w");
+  await run(24);
+  await p.keyboard.up("w");
+  await run(2);
+  await p.keyboard.press("k");
+  const far = await p.evaluate(() => JSON.parse(localStorage.district1).car);
+  console.log("Distant tile crossing", far.position, far.clearance);
+  assert(
+    far.position.z < -4000105 && far.clearance > 0.45 && far.clearance < 1,
+  );
+  await p.screenshot({ path: "dist/far.png" });
   await p.goto(pathToFileURL("dist/live.html").href);
   await ready();
   await p.keyboard.press("k");

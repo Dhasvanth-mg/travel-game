@@ -32,6 +32,7 @@ function mount(scene, tile) {
   }
   const bodies = tile.boxes.map((args) => box(...args));
   const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
+  group.position.set(x, 0, z);
   const surface = installGround(world, x, z, tile.meshes[0].position);
   bodies.push(surface);
   tile.height = (u, v) =>

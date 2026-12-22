@@ -6,6 +6,7 @@ const world = new C.World();
 
 assert.equal(elevation(0, 0), 0);
 for (const [x, z] of [
+  [12345678.3, -7654321.4],
   [24032.1, -17006.4],
   [-1210.1, 634.5],
   [-599.9, 600.1],
@@ -31,7 +32,11 @@ for (let x = -600; x < 500; x += 100) {
       const l = a.attributes[attr],
         r = b.attributes[attr];
       for (let c = 0; c < 3; c++)
-        assert.equal(l.getComponent(j * 11 + 10, c), r.getComponent(j * 11, c));
+        assert.equal(
+          l.getComponent(j * 11 + 10, c),
+          r.getComponent(j * 11, c) +
+            (attr === "position" && c === 0 ? 100 : 0),
+        );
     }
 }
 
@@ -45,7 +50,11 @@ for (const x of [500, 600, 700, 800]) {
       const a = left.attributes[attr],
         b = right.attributes[attr];
       for (let c = 0; c < 3; c++)
-        assert.equal(a.getComponent(j * 11 + 10, c), b.getComponent(j * 11, c));
+        assert.equal(
+          a.getComponent(j * 11 + 10, c),
+          b.getComponent(j * 11, c) +
+            (attr === "position" && c === 0 ? 100 : 0),
+        );
     }
   }
   const testWorld = new DrivingWorld();

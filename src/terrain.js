@@ -41,11 +41,11 @@ export function ground(x, z, sample = elevation) {
   // Cannon splits each square from lower right to upper left.
   const mesh = new T.PlaneGeometry(size, size, 10, 10)
     .rotateX(-Math.PI / 2)
-    .translate(x + size / 2, 0, z + size / 2);
+    .translate(size / 2, 0, size / 2);
   const p = mesh.attributes.position;
   const indices = [];
   for (let i = 0; i < p.count; i++) {
-    p.setY(i, sample(p.getX(i), p.getZ(i)));
+    p.setY(i, sample(x + p.getX(i), z + p.getZ(i)));
     if (i % 11 < 10 && i < 110)
       indices.push(i, i + 11, i + 12, i, i + 12, i + 1);
   }
@@ -53,8 +53,8 @@ export function ground(x, z, sample = elevation) {
   // Central differences keep lighting continuous across tile edges.
   const n = mesh.attributes.normal;
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i),
-      v = p.getZ(i);
+    const u = x + p.getX(i),
+      v = z + p.getZ(i);
     const normal = new T.Vector3(
       sample(u - 10, v) - sample(u + 10, v),
       20,
@@ -68,9 +68,9 @@ export function pavement(segments, left, top) {
   const canvas = new OffscreenCanvas(512, 512);
   const ctx = canvas.getContext("2d");
   ctx.scale(512 / size, 512 / size);
-  ctx.translate(-left, -top);
+
   ctx.fillStyle = "#92a875";
-  ctx.fillRect(left, top, size, size);
+  ctx.fillRect(0, 0, size, size);
   for (const [width, color, offset] of [
     [15, "#bdb6a4", 0],
     [12, "#424956", 0],
@@ -86,8 +86,8 @@ export function pavement(segments, left, top) {
       const angle = Math.atan2(u - x, v - z);
       const dx = offset * Math.cos(angle),
         dz = -offset * Math.sin(angle);
-      ctx.moveTo(x + dx, z + dz);
-      ctx.lineTo(u + dx, v + dz);
+      ctx.moveTo(x - left + dx, z - top + dz);
+      ctx.lineTo(u - left + dx, v - top + dz);
     }
     ctx.stroke();
   }
