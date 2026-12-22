@@ -146,6 +146,7 @@ export function district(scene) {
         source: data.source,
         features: data.features,
         relief: data.relief,
+        map: data.map,
         height: data.height,
       });
       created++;
@@ -216,5 +217,7 @@ export function district(scene) {
     sources
       .get(Math.floor(x / size) + "," + Math.floor(z / size))
       ?.height(x, z);
+  update.maps = () => Array.from(sources.values(), (s) => s.map);
+  update.revision = () => created + removed;
   return update;
 }

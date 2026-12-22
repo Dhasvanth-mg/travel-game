@@ -1,3 +1,4 @@
+import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
 import { vehicle } from "./vehicle.js";
 import { cameraRig, modes } from "./camera.js";
@@ -77,6 +78,7 @@ const message = (text) => {
     el("help").hidden = false;
   }, 1900);
 };
+const plan = roadMap(stream, message);
 const menu = el("menu");
 el("pause").onclick = () => {
   keys = {};
@@ -111,6 +113,8 @@ function mode(on) {
 }
 let pendingHeight = null;
 function restore(s) {
+  plan.state.waypoint = s.waypoint ?? null;
+  nextFix = 0;
   pendingHeight = s;
   mode(s.walking);
   Object.assign(drive, s.drive ?? { gear: 1, rpm: 850, angle: 0 });
@@ -136,6 +140,7 @@ const state = (b) => ({
 const snapshot = () =>
   JSON.stringify({
     walking,
+    waypoint: plan.state.waypoint,
     view,
     yaw,
     dusk,
@@ -178,6 +183,8 @@ onkeydown = (e) => {
       message("On foot · Drag to look");
     } else message("Stop before exiting");
   }
+  if (k === "n") plan.cycle();
+  if (k === "x") plan.clear();
   if (k === "h") el("hud").hidden = !el("hud").hidden;
   if (k === "m") toggleAudio();
   if (k === "g") el("gps").hidden = !el("gps").hidden;
@@ -286,11 +293,12 @@ function frame(t) {
   el("tach").firstElementChild.style.transform =
     "scaleX(" + Math.min(1, drive.rpm / 6500) + ")";
   el("help").style.display = walking || inside || speed > 3 ? "none" : "";
-  if (!el("gps").hidden && t >= nextFix) {
+  if (!el("hud").hidden && t >= nextFix) {
     const heading = walking
       ? yaw
       : new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
     const { lat, lon, bearing } = navigation(focus.x, focus.z, heading);
+    plan.draw(focus, heading, walking ? car.position : null, bearing);
     el("gps").textContent =
       lat.toFixed(5) +
       ", " +
@@ -298,7 +306,7 @@ function frame(t) {
       " / " +
       String(Math.round(bearing) % 360).padStart(3, "0") +
       String.fromCharCode(176);
-    nextFix = t + 150;
+    nextFix = t + 75;
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

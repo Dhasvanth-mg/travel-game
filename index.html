@@ -348,7 +348,48 @@
       #status {
         display: none;
       }
-
+    }
+    #map {
+      position: absolute;
+      z-index: 1;
+      left: var(--pad);
+      bottom: max(26px, var(--pad));
+      width: clamp(158px, 17vw, 268px);
+      border: 3px solid var(--ink);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--ink);
+    }
+    #map.expanded {
+      width: min(43vw, 53vh, 480px);
+    }
+    #plan {
+      width: 100%;
+      height: auto;
+      cursor: crosshair;
+    }
+    #remaining {
+      color: var(--amber);
+      width: 100%;
+      text-align: center;
+      padding: 5px;
+    }
+    @media (max-width: 640px), (max-height: 485px) {
+      #map {
+        width: clamp(82px, 23vw, 136px);
+        bottom: 25px;
+      }
+      #map.expanded {
+        width: min(51vw, 52vh);
+      }
+      #remaining {
+        font-size: 10px;
+        padding: 2px;
+      }
+      #msg {
+        bottom: 26px;
+        max-width: 36vw;
+      }
     }
   </style>
   <div id="hud">
@@ -363,6 +404,16 @@
       <button id="resume" hidden>Resume last drive</button>
       <button id="pause">Menu <kbd>Esc</kbd></button>
     </div>
+    <div id="map">
+      <canvas
+        id="plan"
+        width="640"
+        height="480"
+        aria-label="Heading-up local map. Click to place a waypoint."
+        title="Click to place a waypoint. Right-click to clear."
+      ></canvas>
+      <button id="remaining" hidden title="Clear waypoint"></button>
+    </div>
     <div id="instruments">
       <div id="numbers">
         <span id="speed">0</span> km/h <span id="gear">D1</span>
@@ -372,6 +423,7 @@
     </div>
     <div id="help">
       <kbd>WASD</kbd> Drive <kbd>C</kbd> Camera <kbd>E</kbd> Exit
+      <kbd>N</kbd> Map
     </div>
     <div id="msg" role="status" hidden></div>
   </div>
@@ -394,14 +446,17 @@
         <div>Look around <kbd>Drag</kbd></div>
         <div>Chase zoom <kbd>Wheel</kbd></div>
         <div>Show GPS <kbd>G</kbd></div>
+        <div>Map size <kbd>N</kbd></div>
+        <div>Clear waypoint <kbd>X</kbd></div>
         <div>Time of day <kbd>T</kbd></div>
         <div>Fog <kbd>F</kbd></div>
         <div>Save or load <kbd>K / L</kbd></div>
         <div>Toggle HUD <kbd>H</kbd></div>
       </div>
       <p>
-        At spawn, exit and walk left to enter the pavilion through the orange
-        doorway.
+        Click the map to set a waypoint. A solid line follows nearby roads.
+        Dashes show the direct bearing. At spawn, exit and walk left to enter
+        the pavilion through the orange doorway.
       </p>
     </section>
     <section>

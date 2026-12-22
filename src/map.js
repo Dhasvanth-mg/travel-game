@@ -1,0 +1,195 @@
+import { closest, network } from "./routes.js";
+
+export function roadMap(stream, message) {
+  const panel = document.getElementById("map");
+  const canvas = document.getElementById("plan");
+  const ctx = canvas.getContext("2d");
+  const street = document.getElementById("street");
+  const readout = document.getElementById("remaining");
+  const extent = 320;
+  const width = canvas.width,
+    height = canvas.height,
+    scale = width / extent;
+  let revision = -1,
+    roads = [],
+    outlines = [],
+    path,
+    transform,
+    mode = 0;
+  const state = { waypoint: null };
+  function cycle() {
+    mode = (mode + 1) % 3;
+    panel.hidden = mode === 2;
+    panel.classList.toggle("expanded", mode === 1);
+  }
+  function clear() {
+    state.waypoint = null;
+    readout.hidden = true;
+  }
+  readout.onclick = clear;
+  canvas.oncontextmenu = (e) => {
+    e.preventDefault();
+    clear();
+  };
+  canvas.onclick = (e) => {
+    if (!transform) return;
+    const rect = canvas.getBoundingClientRect();
+    const p = transform
+      .inverse()
+      .transformPoint(
+        new DOMPoint(
+          ((e.clientX - rect.left) * width) / rect.width,
+          ((e.clientY - rect.top) * height) / rect.height,
+        ),
+      );
+    const near = closest([p.x, p.y], roads);
+    state.waypoint = near && near.gap < 10 ? near.position : [p.x, p.y];
+    message("Waypoint set");
+  };
+  function dot([x, z], color, symbol) {
+    const p = transform.transformPoint(new DOMPoint(x, z));
+    const u = Math.max(28, Math.min(width - 28, p.x)),
+      v = Math.max(28, Math.min(height - 28, p.y));
+    ctx.fillStyle = "#102027";
+    ctx.beginPath();
+    ctx.arc(u, v, 24, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(u, v, 18, 0, 2 * Math.PI);
+    ctx.fill();
+    if (symbol) {
+      ctx.fillStyle = "#14222a";
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillText(symbol, u, v + 1);
+    }
+  }
+  function draw(focus, yaw, parked, bearing) {
+    if (revision !== stream.revision()) {
+      revision = stream.revision();
+      const tiles = stream.maps();
+      roads = tiles.flatMap((t) => t.roads);
+      outlines = tiles.flatMap((t) => t.outlines);
+      path = null;
+    }
+    const here = [focus.x, focus.z];
+    const nearest = closest(here, roads);
+    street.textContent =
+      nearest && nearest.gap <= 9
+        ? nearest.segment[2] || "Local road"
+        : "Off road";
+    if (panel.hidden) return;
+    ctx.resetTransform();
+    ctx.fillStyle = "#203630";
+    ctx.fillRect(0, 0, width, height);
+    transform = new DOMMatrix()
+      .translate(width / 2, height / 2)
+      .scale(scale)
+      .rotate((yaw * 180) / Math.PI)
+      .translate(-focus.x, -focus.z);
+    // Keep geometry small even at large world coordinates.
+    ctx.setTransform(
+      transform.a,
+      transform.b,
+      transform.c,
+      transform.d,
+      width / 2,
+      height / 2,
+    );
+    function point(p) {
+      return [p[0] - focus.x, p[1] - focus.z];
+    }
+    function line(points) {
+      ctx.moveTo(...point(points[0]));
+      for (let i = 1; i < points.length; i++) ctx.lineTo(...point(points[i]));
+    }
+    ctx.fillStyle = "#55625d";
+    for (const polygon of outlines) {
+      ctx.beginPath();
+      line(polygon);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (const [a, b] of roads) {
+      ctx.moveTo(...point(a));
+      ctx.lineTo(...point(b));
+    }
+    ctx.strokeStyle = "#182629";
+    ctx.lineWidth = 12;
+    ctx.stroke();
+    ctx.strokeStyle = "#b1bfb5";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    const target = state.waypoint;
+    readout.hidden = !target;
+    if (target) {
+      path ??= network(roads);
+      const route = path(here, target);
+      const direct = Math.hypot(target[0] - focus.x, target[1] - focus.z);
+      ctx.beginPath();
+      if (route) line(route.points);
+      else {
+        ctx.setLineDash([6, 5]);
+        line([here, target]);
+      }
+      ctx.lineWidth = route ? 6 : 3;
+      ctx.strokeStyle = "#ffae48";
+      ctx.stroke();
+      ctx.setLineDash([]);
+      readout.textContent =
+        (direct < 6
+          ? "Arrived"
+          : (route ? "Road " : "Direct ") +
+            Math.round(route?.length ?? direct) +
+            " m") + "   ×";
+      readout.dataset.type = route ? "road" : "direct";
+    }
+    ctx.resetTransform();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (target) dot(target, "#ffbc5f", "");
+    if (parked) dot([parked.x, parked.z], "#bbe7fb", "P");
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.fillStyle = "#ffad43";
+    ctx.strokeStyle = "#122230";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, -28);
+    ctx.lineTo(19, 20);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(-19, 20);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(48, 48);
+    ctx.fillStyle = "#142325";
+    ctx.beginPath();
+    ctx.arc(0, 0, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate((-bearing * Math.PI) / 180);
+    ctx.fillStyle = "#ffb362";
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.lineTo(-7, -21);
+    ctx.lineTo(7, -21);
+    ctx.fill();
+    ctx.restore();
+    ctx.font = "bold 27px sans-serif";
+    ctx.fillStyle = "#fff";
+    ctx.fillText("N", 48, 49);
+    ctx.fillStyle = "#142325";
+    ctx.fillRect(width - 148, height - 47, 148, 47);
+    ctx.font = "23px sans-serif";
+    ctx.fillStyle = "#fff";
+    ctx.fillText("50 m", width - 74, height - 29);
+    ctx.fillRect(width - 74 - scale * 25, height - 13, scale * 50, 4);
+    canvas.dataset.parking = !!parked;
+  }
+  return { draw, state, cycle, clear };
+}

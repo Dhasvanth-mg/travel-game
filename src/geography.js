@@ -47,6 +47,15 @@ async function read(i, j, online) {
     bytes = await (await request(url)).arrayBuffer();
   }
   const data = new VectorTile(new PbfReader(new Uint8Array(bytes)));
+  // Road labels are a separate layer. Match only corresponding OSM way IDs.
+  const labels = data.layers.transportation_name;
+  const names = new Map();
+  if (labels)
+    for (let n = 0; n < labels.length; n++) {
+      const f = labels.feature(n);
+      if (f.id && f.properties.name)
+        names.set(Math.floor(f.id / 10), f.properties.name);
+    }
   const roads = [],
     blocks = [];
   for (const name of ["transportation", "building"]) {
@@ -78,7 +87,13 @@ async function read(i, j, online) {
           local(i + p.x / feature.extent, j + p.y / feature.extent),
         );
         if (name === "transportation") {
-          for (let k = 1; k < pts.length; k++) roads.push([pts[k - 1], pts[k]]);
+          for (let k = 1; k < pts.length; k++)
+            roads.push([
+              pts[k - 1],
+              pts[k],
+              props.name ?? names.get(Math.floor(feature.id / 10)),
+              Number(props.layer) || 0,
+            ]);
         } else if (pts.length >= 4) {
           const xs = pts.map((p) => p[0]),
             zs = pts.map((p) => p[1]);

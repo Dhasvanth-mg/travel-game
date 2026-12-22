@@ -27,6 +27,32 @@ try {
   };
   const press = (k) => p.keyboard.press(k);
   await shot("chase");
+  assert.equal(await p.locator("#street").innerText(), "West College Avenue");
+  await press("n");
+  const bounds = await p.locator("#plan").boundingBox();
+  await p.mouse.click(
+    bounds.x + bounds.width * 0.74,
+    bounds.y + bounds.height * 0.14,
+  );
+  await shot("route");
+  assert.equal(await p.locator("#remaining").getAttribute("data-type"), "road");
+  await press("k");
+  const waypoint = await p.evaluate(
+    () => JSON.parse(localStorage.district1).waypoint,
+  );
+  assert(waypoint[0] > 60 && waypoint[1] < -70);
+  await press("x");
+  assert(await p.locator("#remaining").isHidden());
+  await press("l");
+  await p.waitForSelector("#remaining");
+  await press("e");
+  await p.waitForSelector('#plan[data-parking="true"]');
+  await press("e");
+  await press("x");
+  await press("n");
+  assert(await p.locator("#plan").isHidden());
+  await press("n");
+  await p.mouse.move(675, 395);
   await press("Escape");
   const pausedSpeed = await p.locator("#speed").innerText();
   await p.keyboard.down("w");

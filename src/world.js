@@ -1,3 +1,4 @@
+import { clipRoad } from "./routes.js";
 import { relief, matchEdges } from "./relief.js";
 import { streets } from "./geography.js";
 import * as T from "three";
@@ -9,7 +10,7 @@ const local = ([x, z]) => [
   (x + 214) * 0.719 - (z + 123) * 0.695,
 ];
 
-const roads = data.roads.map(([a, b]) => [local(a), local(b)]);
+const roads = data.roads.map(([a, b, name]) => [local(a), local(b), name]);
 const lots = new Map();
 const center = (values) => (Math.max(...values) + Math.min(...values)) / 2;
 export const keyAt = (x, z) =>
@@ -35,6 +36,7 @@ export function generate(key, geo, sample) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
+  const outlines = [];
   const segments = geo?.roads ?? [...roads];
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
     for (let i = -1; i <= 1; i++) {
@@ -61,6 +63,12 @@ export function generate(key, geo, sample) {
         v = z + 16 + 34 * Math.floor(i / 3) + random() * 6;
       const y = sample(u, v);
       if (random() < 0.15) {
+        outlines.push([
+          [u - 7, v - 5.5],
+          [u + 7, v - 5.5],
+          [u + 7, v + 5.5],
+          [u - 7, v + 5.5],
+        ]);
         const h = 3 + Math.floor(random() * 3) * 3;
         slab(u, y + h / 2 - 1, v, 14, h + 2, 11, 0xc9ac8a, 0, true);
         slab(u, y + h, v, 15, 0.6, 12, 0x534943);
@@ -80,6 +88,7 @@ export function generate(key, geo, sample) {
     }
   }
   (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height }) => {
+    outlines.push(pts);
     const levels = pts.map(([x, z]) => sample(x, z)),
       base = Math.min(...levels) - 1,
       h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
@@ -115,6 +124,12 @@ export function generate(key, geo, sample) {
   });
   // Roadside pavilion with an open central entrance.
   function pavilion(x, z, w, d) {
+    outlines.push([
+      [x - w / 2, z - d / 2],
+      [x + w / 2, z - d / 2],
+      [x + w / 2, z + d / 2],
+      [x - w / 2, z + d / 2],
+    ]);
     const wall = (dx, dz, width, depth) =>
       slab(x + dx, 2, z + dz, width, 4, depth, 0xf4d6a0, 0, true);
     wall(-w / 2, 0, 0.3, d);
@@ -143,7 +158,11 @@ export function generate(key, geo, sample) {
   }
   pack(ground(x, z, sample), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
-  return { key, boxes, meshes, bitmap: pavement(segments, x, z) };
+  const map = {
+    outlines,
+    roads: segments.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
+  };
+  return { key, boxes, meshes, map, bitmap: pavement(segments, x, z) };
 }
 self.onmessage = async ({ data: { key, online, anchors } }) => {
   const [x, z] = key.split(",").map((v) => Number(v) * size);
