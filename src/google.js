@@ -7,7 +7,14 @@ import {
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { origin } from "./projection.js";
 import terrain from "../data/terrain.json" with { type: "json" };
-import { clip, cutStreet, paintStreets } from "./hybrid.js";
+import {
+  clip,
+  cutStreet,
+  paintStreets,
+  setShift,
+  SHIFT_CELLS,
+  SHIFT_STEP,
+} from "./hybrid.js";
 
 // Matches the axes used by projection.js.
 const length = Math.hypot(0.695, 0.719);
@@ -41,13 +48,6 @@ function localFrame() {
   );
 }
 
-const probe = new T.Raycaster(),
-  downward = new T.Vector3(0, -1, 0);
-const surfaces = (group, x, z) => {
-  probe.set(new T.Vector3(x, 9000, z), downward);
-  return probe.intersectObject(group, true);
-};
-
 // Outside its 3D cities Google serves flat satellite imagery. Real 3D has
 // walls, so neighbouring samples jump in height; draped hills do not.
 export function isSolid(heights, width) {
@@ -59,6 +59,77 @@ export function isSolid(heights, width) {
   });
   return walls >= 5;
 }
+
+// Draws Google's tiles from straight above or below into a grid of heights.
+const AREA = 320,
+  PIXELS = 160;
+function heightProbe(renderer) {
+  const target = new T.WebGLRenderTarget(PIXELS, PIXELS, {
+    type: T.FloatType,
+    magFilter: T.NearestFilter,
+    minFilter: T.NearestFilter,
+  });
+  const scene = new T.Scene();
+  scene.overrideMaterial = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    vertexShader:
+      "varying float level;void main(){vec4 w=modelMatrix*vec4(position,1.);level=w.y;gl_Position=projectionMatrix*viewMatrix*w;}",
+    fragmentShader:
+      "varying float level;void main(){gl_FragColor=vec4(level,0.,0.,1.);}",
+  });
+  const camera = new T.OrthographicCamera(
+    -AREA / 2,
+    AREA / 2,
+    AREA / 2,
+    -AREA / 2,
+    1,
+    30000,
+  );
+  const clear = new T.Color();
+  // `below` sees the lowest surface, which is the ground; above sees roofs.
+  return async function read(group, x, z, below) {
+    camera.position.set(x, below ? -12000 : 12000, z);
+    camera.rotation.set(below ? Math.PI / 2 : -Math.PI / 2, 0, 0);
+    camera.updateMatrixWorld();
+    const parent = group.parent,
+      visible = group.visible,
+      alpha = renderer.getClearAlpha();
+    renderer.getClearColor(clear);
+    group.visible = true;
+    scene.add(group);
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0, 0);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(clear, alpha);
+    parent.add(group);
+    group.visible = visible;
+    const data = new Float32Array(PIXELS * PIXELS * 4);
+    await renderer.readRenderTargetPixelsAsync(
+      target,
+      0,
+      0,
+      PIXELS,
+      PIXELS,
+      data,
+    );
+    return (u, v) => {
+      const col = Math.floor(((u - x) / AREA + 0.5) * PIXELS),
+        row = Math.floor(
+          ((below ? v - z : z - v) / AREA + 0.5) * PIXELS,
+        );
+      if (col < 0 || row < 0 || col >= PIXELS || row >= PIXELS) return;
+      const i = (row * PIXELS + col) * 4;
+      if (data[i + 3] > 0.5) return data[i];
+    };
+  };
+}
+
+const rank = (values, share) =>
+  values.sort((a, b) => a - b)[
+    Math.min(values.length - 1, Math.floor(values.length * share))
+  ];
 
 // Google Photorealistic 3D Tiles supply the buildings. Driving, collisions and
 // the street surface still come from the generated world underneath.
@@ -117,15 +188,18 @@ export function googleBuildings(
     told = false,
     failed = false,
     evening,
-    scan = null,
-    diffs = [],
-    points = [],
-    listed = 0,
+    busy = false,
     measured = 0,
     refreshed = 0,
-    settled = false,
     painted = "",
-    corner = [0, 0];
+    corner = [0, 0],
+    bend = [0, 0],
+    stale = true,
+    square = "";
+  const probe = heightProbe(renderer),
+    // How far Google must move in each square of ground to meet ours.
+    cells = new Map(),
+    field = new Float32Array(SHIFT_CELLS * SHIFT_CELLS);
   tiles.addEventListener("load-model", ({ scene: model }) =>
     model.traverse((m) => {
       if (!m.material) return;
@@ -149,58 +223,121 @@ export function googleBuildings(
     tiles.group.updateMatrixWorld(true);
   }
 
-  // Line the photographed ground up with the ground being driven on. A ray or
-  // two per frame keeps this from stalling; bumps such as cars are outvoted.
-  function align(t, offset, focus) {
-    // A ray through a detailed city is costly; ease off once lined up.
-    if (fitted && t < measured) return;
-    measured = t + (settled ? 1000 : 150);
-    if (t > listed) {
-      listed = t + 2000;
-      points = stream
-        .maps()
-        .flatMap((m) => m.roads)
-        .map(([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
-        .filter(([x, z]) => Math.hypot(x - focus.x, z - focus.z) < 60);
-    }
-    for (let n = fitted ? 1 : 12; n > 0; n--) {
-      const [x, z] = points.length
-        ? points[(Math.random() * points.length) | 0]
-        : [focus.x + Math.random() * 20 - 10, focus.z + Math.random() * 20 - 10];
-      const ground = stream.height({ x, z });
-      if (!Number.isFinite(ground)) continue;
-      const hits = surfaces(tiles.group, x - offset.x, z - offset.z);
-      if (!hits.length) continue;
-      loaded ||= t;
-      diffs.push(ground - hits[hits.length - 1].point.y);
-    }
-    if (diffs.length < 12) return;
-    const d = diffs.sort((a, b) => a - b)[8];
-    diffs = [];
-    settled = Math.abs(d) < 1;
+  // Compare the photographed ground with the road being driven on.
+  function align(at, offset, focus, shown) {
+    const found = new Map(),
+      all = [];
+    for (const map of stream.maps())
+      for (const [a, b, , , profile] of map.roads) {
+        if (profile?.deck || profile?.tunnel || !profile?.h) continue;
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let s = 4; s < length; s += 8) {
+          const t = s / length;
+          const x = a[0] + (b[0] - a[0]) * t,
+            z = a[1] + (b[1] - a[1]) * t;
+          if (Math.hypot(x - focus.x, z - focus.z) > 150) continue;
+          const y = at(x - offset.x, z - offset.z);
+          if (y === undefined) continue;
+          const need =
+            shown + profile.h[0] + (profile.h[1] - profile.h[0]) * t - y;
+          all.push(need);
+          const key =
+            Math.floor(x / SHIFT_STEP) + "," + Math.floor(z / SHIFT_STEP);
+          if (!found.has(key)) found.set(key, []);
+          found.get(key).push(need);
+        }
+      }
+    if (all.length < 8) return;
+    loaded ||= performance.now();
+    // Favour the lower readings: parked cars and trees sit above the ground.
+    const d = rank(all, 0.65) - lift;
     const next = lift + (!fitted || Math.abs(d) > 4 ? d : d * 0.3);
     // Coarse whole-globe tiles can be kilometres out. Following one would move
     // the city out of view, and nothing finer would ever load.
     if (Math.abs(next - guess) > 200) return;
     lift = next;
     fitted = true;
+    stale = true;
+    for (const [key, values] of found) {
+      const value = rank(values, 0.65),
+        old = cells.get(key);
+      cells.set(key, old === undefined ? value : (old + value) / 2);
+    }
+    if (cells.size > 3000)
+      for (const key of [...cells.keys()].slice(0, 1000)) cells.delete(key);
   }
 
-  // Look for walls around the player, a few rays per frame.
-  function look(offset, focus) {
-    scan ??= { x: focus.x - 80, z: focus.z - 80, y: [], i: 0 };
-    for (let n = 0; n < 2 && scan.i < 81; n++, scan.i++) {
-      const hit = surfaces(
-        tiles.group,
-        scan.x + 20 * (scan.i % 9) - offset.x,
-        scan.z + 20 * Math.floor(scan.i / 9) - offset.z,
-      )[0];
-      scan.y[scan.i] = hit?.point.y;
+  // Lay the known squares out around the player and fill the gaps between.
+  function spreadShift(focus) {
+    const half = (SHIFT_CELLS - 1) / 2,
+      cx = Math.floor(focus.x / SHIFT_STEP) - half,
+      cz = Math.floor(focus.z / SHIFT_STEP) - half;
+    let known = [];
+    for (let j = 0; j < SHIFT_CELLS; j++)
+      for (let i = 0; i < SHIFT_CELLS; i++) {
+        const value = cells.get(cx + i + "," + (cz + j));
+        const n = j * SHIFT_CELLS + i;
+        const near = value !== undefined && Math.abs(value - lift) < 25;
+        field[n] = near ? value - lift : 0;
+        known[n] = near;
+      }
+    for (let pass = 0; pass < 8; pass++) {
+      const next = known.slice();
+      known.forEach((is, n) => {
+        if (is) return;
+        const i = n % SHIFT_CELLS,
+          around = [
+            i > 0 ? n - 1 : -1,
+            i < SHIFT_CELLS - 1 ? n + 1 : -1,
+            n - SHIFT_CELLS,
+            n + SHIFT_CELLS,
+          ].filter((m) => known[m]);
+        if (!around.length) return;
+        field[n] = around.reduce((a, m) => a + field[m], 0) / around.length;
+        next[n] = true;
+      });
+      known = next;
     }
-    if (scan.i < 81) return false;
-    const solid = isSolid(scan.y, 9);
-    scan = null;
-    return solid;
+    setShift(field);
+    // Texel centres sit at the middle of each square.
+    bend = [(cx + 0.5) * SHIFT_STEP, (cz + 0.5) * SHIFT_STEP];
+  }
+
+  async function survey(offset, focus) {
+    busy = true;
+    const from = offset.clone(),
+      at = { x: focus.x, z: focus.z };
+    try {
+      const shown = lift;
+      align(
+        await probe(tiles.group, at.x - from.x, at.z - from.z, true),
+        from,
+        at,
+        shown,
+      );
+      if (!state.active && fitted) {
+        const top = await probe(
+          tiles.group,
+          at.x - from.x,
+          at.z - from.z,
+          false,
+        );
+        const grid = Array.from({ length: 81 }, (_, i) =>
+          top(
+            at.x - from.x + 20 * ((i % 9) - 4),
+            at.z - from.z + 20 * (Math.floor(i / 9) - 4),
+          ),
+        );
+        state.active = isSolid(grid, 9);
+        if (!state.active && !told && loaded && performance.now() - loaded > 15000) {
+          told = true;
+          message("No Google 3D buildings here · Showing the map's", 6000);
+        }
+      }
+    } catch (e) {
+      console.warn("Height survey failed", e.message);
+    }
+    busy = false;
   }
 
   function update(t, offset, focus, dusk) {
@@ -218,18 +355,15 @@ export function googleBuildings(
       tint.set(dusk ? 0xa8869c : 0xffffff);
       tiles.group.traverse((m) => m.material?.color.copy(tint));
     }
-    align(t, offset, focus);
-    if (!state.active && fitted) {
-      state.active = look(offset, focus);
-      if (!state.active && !told && loaded && t - loaded > 15000) {
-        told = true;
-        message("No Google 3D buildings here · Showing the map's", 6000);
-      }
+    if (!busy && t > measured) {
+      measured = t + (fitted && state.active ? 700 : 250);
+      void survey(offset, focus);
     }
     tiles.group.visible = state.active;
     clip.uHybrid.value = +state.active;
     generated.traverse((m) => {
-      if (m.isMesh) m.visible = !state.active || !!m.userData.ground;
+      if (m.isMesh)
+        m.visible = !state.active || !!m.userData.ground || !!m.userData.span;
     });
     if (state.active) {
       const x = Math.round(focus.x / 20) * 20,
@@ -239,13 +373,22 @@ export function googleBuildings(
         painted = stamp;
         corner = paintStreets(
           stream.maps().flatMap((m) => m.roads),
-          stream.height,
           x,
           z,
           stream.height(focus) || 0,
         );
       }
       clip.uCorner.value.set(corner[0] - offset.x, corner[1] - offset.z);
+      const here =
+        Math.floor(focus.x / SHIFT_STEP) +
+        "," +
+        Math.floor(focus.z / SHIFT_STEP);
+      if (stale || here !== square) {
+        stale = false;
+        square = here;
+        spreadShift(focus);
+      }
+      clip.uShiftCorner.value.set(bend[0] - offset.x, bend[1] - offset.z);
     }
     list.length = 0;
     tiles.getAttributions(list);

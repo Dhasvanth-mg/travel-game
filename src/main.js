@@ -16,9 +16,11 @@ import { landmarkCentre } from "./landmarks.js";
 import { roadWidth } from "./terrain.js";
 import { sharedSession } from "./session.js";
 import { drive } from "./drivetrain.js";
+import { damage } from "./damage.js";
+import { keepsLeft } from "./flow.js";
 import * as T from "three";
 import { district, nightLights } from "./stream";
-import { world, car, foot, rig, tick } from "./physics";
+import { world, car, foot, rig, tick, wear, GROUND } from "./physics";
 const el = (id) => document.getElementById(id);
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(65, 1, 0.06, 1200),
@@ -46,6 +48,8 @@ if (landing) {
 const stream = district(terrainRoot);
 stream(car.position);
 const { body, windows, wheels, lights } = vehicle();
+// Before the cockpit goes in, so that only the bodywork can be dented.
+const harm = damage(scene, body, wear);
 const dashboard = cockpit(body);
 scene.add(body, ...wheels);
 let keys = {},
@@ -53,12 +57,13 @@ let keys = {},
   yaw = 0,
   fog = false,
   dusk = false;
+const skyLabel = () =>
+  (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
 function atmosphere() {
   lighting.set(dusk, fog);
   post.look(dusk);
   nightLights(terrainRoot, dusk);
-  el("status").textContent =
-    (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
+  el("status").textContent = skyLabel();
 }
 atmosphere();
 const audio = new Audio();
@@ -99,7 +104,10 @@ const message = (text, duration = 1900) => {
 };
 const plan = roadMap(stream);
 const audioFx = sound();
-const others = traffic(scene, stream);
+const others = traffic(scene, stream, {
+  honk: (driver) =>
+    audioFx.horn(Math.hypot(driver.x - car.position.x, driver.z - car.position.z)),
+});
 const trip = trips(stream, plan, message, audioFx.chime);
 teleporter(plan, navigation);
 const photoreal = googleBuildings(
@@ -111,9 +119,25 @@ const photoreal = googleBuildings(
   message,
 );
 if (away) document.getElementById("photos").hidden = true;
+const struck = new WeakMap();
 car.addEventListener("collide", ({ body: other, contact }) => {
-  audioFx.impact(Math.abs(contact.getImpactVelocityAlongNormal()));
-  others.hit(other);
+  const speed = Math.abs(contact.getImpactVelocityAlongNormal());
+  if (speed < 1.2) return;
+  const mine = contact.bi === car;
+  // The contact normal, turned to point into our car.
+  const into = contact.ni.scale(mine ? -1 : 1);
+  // Scraping a ramp is not a crash; landing hard on it is.
+  if (other.collisionFilterGroup === GROUND && speed < 9) return;
+  const now = performance.now();
+  if (now - (struck.get(other) ?? -1000) < 300) return;
+  struck.set(other, now);
+  audioFx.impact(speed);
+  const turn = car.quaternion.inverse();
+  harm.hit(
+    new T.Vector3().copy(turn.vmult(mine ? contact.ri : contact.rj)),
+    new T.Vector3().copy(turn.vmult(into)),
+    speed,
+  );
 });
 onpointerdown = () => audioFx.start();
 const compare = streetView(scene, renderer, lighting, stream, terrainRoot, [
@@ -166,6 +190,7 @@ function restore(s) {
   }
   plan.state.waypoint = s.waypoint ?? null;
   trip.end();
+  harm.repair();
   others.clear();
   nextFix = 0;
   pendingHeight = s;
@@ -184,7 +209,7 @@ function restore(s) {
   atmosphere();
 }
 const state = (b) => ({
-  clearance: b.position.y - stream.height(b.position),
+  clearance: b.position.y - stream.surface(b.position),
   position: b.position,
   velocity: b.velocity,
   angularVelocity: b.angularVelocity,
@@ -265,7 +290,14 @@ onkeydown = (e) => {
     else trip.start(car.position);
   }
   if (k === "v") message("Sound " + (audioFx.toggle() ? "on" : "off"));
-  if (k === "b") message("Traffic " + (others.toggle() ? "on" : "off"));
+  if (k === "b") {
+    message(others.cycle());
+    nextReport = 0;
+  }
+  if (k === "u" && harm.state.total) {
+    harm.repair();
+    message("Repaired");
+  }
   if (k === "n") plan.cycle();
   if (k === "x") plan.clear();
   if (k === "h") el("hud").hidden = !el("hud").hidden;
@@ -308,8 +340,33 @@ renderer.domElement.onpointermove = (e) => {
 };
 let last = performance.now(),
   acc = 0;
-let nextFix = 0;
+let nextFix = 0,
+  nextReport = 0,
+  google = false;
 let glance = 0;
+// What drivers have to steer around: the player's car, and the player on foot.
+function obstacles() {
+  const forward = car.quaternion.vmult({ x: 0, y: 0, z: -1 });
+  const list = [
+    {
+      x: car.position.x,
+      y: car.position.y - 0.7,
+      z: car.position.z,
+      vx: car.velocity.x,
+      vz: car.velocity.z,
+      yaw: Math.atan2(-forward.x, -forward.z),
+      solid: true,
+    },
+  ];
+  if (walking)
+    list.push({
+      x: foot.position.x,
+      y: foot.position.y - 0.36,
+      z: foot.position.z,
+      walker: true,
+    });
+  return list;
+}
 // Put the car in the nearest driving lane, facing the place that was asked for.
 function land() {
   yaw = glance = 0;
@@ -324,10 +381,15 @@ function land() {
         roadWidth(r[4]) >= 6 &&
         (!keep || closest([sx, sz], [r])?.gap >= keep),
     );
-  const hit = closest([landing.x, landing.z], roads);
+  // Street level first: an address is not on the flyover above it.
+  const level = roads.filter((r) => !r[4]?.deck);
+  const low = closest([landing.x, landing.z], level);
+  const hit =
+    low && low.gap < 60 ? low : closest([landing.x, landing.z], roads);
   let x = landing.x,
     z = landing.z,
-    heading = 0;
+    heading = 0,
+    deck = null;
   if (hit && hit.gap < 220) {
     const [a, b, , , profile] = hit.segment;
     let dx = b[0] - a[0],
@@ -337,12 +399,17 @@ function land() {
     dz /= length;
     const facing = dx * (x - hit.position[0]) + dz * (z - hit.position[1]);
     if (!profile?.oneway && facing < 0) [dx, dz] = [-dx, -dz];
-    const lane = profile?.oneway ? 0 : roadWidth(profile) / 4;
+    const { lat, lon } = navigation(x, z, 0);
+    const lane = profile?.oneway
+      ? 0
+      : (roadWidth(profile) / 4) * (keepsLeft(lat, lon) ? -1 : 1);
     x = hit.position[0] - dz * lane;
     z = hit.position[1] + dx * lane;
     heading = Math.atan2(-dx, -dz);
+    const h = profile?.h;
+    if (h) deck = h[0] + (h[1] - h[0]) * hit.t;
   }
-  car.position.set(x, car.position.y, z);
+  car.position.set(x, deck === null ? car.position.y : deck + 0.9, z);
   car.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, heading);
   // Open with the camera on the requested place; driving recentres it.
   const toward = [landing.x - x, landing.z - z];
@@ -400,7 +467,10 @@ function frame(t) {
       [foot, pendingHeight.foot, 0.36],
     ]) {
       if (b === foot && !walking) continue;
-      const ground = stream.height(b.position);
+      // On arrival the road's own height picks the level to stand on.
+      if (pendingHeight.arrived && b === car)
+        b.position.y = Math.max(b.position.y, stream.height(b.position) ?? 0);
+      const ground = stream.surface(b.position);
       if (Number.isFinite(ground))
         b.position.y =
           ground + (Number.isFinite(s.clearance) ? s.clearance : clearance);
@@ -414,11 +484,7 @@ function frame(t) {
   last = t;
   while (acc >= 1 / 90) {
     const focus = walking ? foot.position : car.position;
-    others.step(
-      1 / 90,
-      focus,
-      walking ? [car.position, foot.position] : [car.position],
-    );
+    others.step(1 / 90, focus, obstacles());
     tick(keys, walking, yaw, fog);
     acc -= 1 / 90;
   }
@@ -443,8 +509,15 @@ function frame(t) {
     camera.position.copy(foot.position).sub(origin);
     camera.position.y += 1.29;
     camera.rotation.set(view.pitch, yaw, 0, "YXZ");
-  } else placeCamera(body, origin, yaw);
-  lights(drive.braking, drive.gear < 0, dusk || fog);
+  } else
+    placeCamera(
+      body,
+      origin,
+      yaw,
+      Math.min(1, Math.hypot(car.velocity.x, car.velocity.z) / 50),
+    );
+  lights(drive.braking, drive.gear < 0, dusk || fog, harm.state.broken);
+  harm.update(elapsed, origin);
   lighting.follow(camera, walking ? camera.position : body.position);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
   const inside = !walking && view.mode === 2;
@@ -466,8 +539,8 @@ function frame(t) {
   el("braking").hidden = !drive.braking;
   el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));
   // A wider lens and a touch of blur sell the speed.
-  const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 40) / 110);
-  const lens = 62 + rush * 16;
+  const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 25) / 135);
+  const lens = 64 + rush * 28;
   if (Math.abs(lens - camera.fov) > 0.05) {
     camera.fov += (lens - camera.fov) * Math.min(1, elapsed * 3);
     camera.updateProjectionMatrix();
@@ -490,6 +563,17 @@ function frame(t) {
   }
   photoreal.update(t, origin, focus, dusk);
   if (photoreal.active) Object.assign(scene.fog, { near: 400, far: 1100 });
+  if (photoreal.active !== google) {
+    google = photoreal.active;
+    // Google draws its own distance, trees and posts.
+    stream.far(!google);
+    atmosphere();
+  }
+  stream.furniture(!google);
+  if (t >= nextReport) {
+    nextReport = t + 2000;
+    el("status").textContent = skyLabel() + "   /   " + others.report();
+  }
   el("stream").dataset.traffic = others.count();
   post.render(rush);
   requestAnimationFrame(frame);

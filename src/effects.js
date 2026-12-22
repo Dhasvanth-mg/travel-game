@@ -16,7 +16,7 @@ const grade = {
    varying vec2 vUv;
    void main(){
     vec2 away=vUv-.5;
-    float smear=rush*smoothstep(.2,.75,length(away))*.05;
+    float smear=rush*smoothstep(.18,.72,length(away))*.085;
     vec3 c=vec3(0.);
     for(int i=0;i<6;i++) c+=texture2D(tDiffuse,vUv-away*smear*float(i)/5.).rgb;
     c/=6.;

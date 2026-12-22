@@ -16,9 +16,64 @@ const seed = (pts, i) =>
 export const commercial = (pts, height) =>
   height >= 7 && extent(pts) >= 220;
 
-export function facade(pts, height, i, color) {
+// Without mapped colours, buildings take after the part of the world they are in.
+const regions = {
+  desert: {
+    walls: ["#e2cfa8", "#d6bb90", "#efe4cc", "#c9a87c"],
+    styles: [5, 1, 5],
+    flat: true,
+    street: 0.2,
+  },
+  europe: {
+    walls: ["#ead9bb", "#e0b597", "#d8d3c6", "#f0e6d0"],
+    styles: [5, 1, 5, 6],
+    roofs: ["roof|#a4543c", "roof|#8a4a3a", "roof|#6d6255"],
+    street: 0.4,
+  },
+  eastasia: {
+    walls: ["#f0f0ec", "#d6d9dc", "#c3c8cc", "#e6ddd0"],
+    styles: [5, 3, 5],
+    flat: true,
+    street: 0.3,
+  },
+  southasia: {
+    walls: ["#e9c9a3", "#cfe0d4", "#f2e3c4", "#d9a98c"],
+    styles: [5, 1, 5],
+    flat: true,
+    street: 0.45,
+  },
+  other: { street: 0.6 },
+};
+export function region(lat, lon) {
+  const within = (a, b, c, d) => lat >= a && lat <= b && lon >= c && lon <= d;
+  if (within(12, 36, -17, 63)) return regions.desert;
+  if (within(36, 71, -12, 45)) return regions.europe;
+  if (within(20, 46, 100, 148)) return regions.eastasia;
+  if (within(-10, 35, 63, 141)) return regions.southasia;
+  return regions.other;
+}
+const towns = [
+  "#b08270",
+  "#cdbfa6",
+  "#a2867c",
+  "#d9d2c3",
+  "#8ea3b2",
+  "#e6e2d8",
+  "#bba98f",
+];
+export const farColor = (pts, i, color, climate) =>
+  color ?? (climate.walls ?? towns)[seed(pts, i) % (climate.walls ?? towns).length];
+
+export function facade(pts, height, i, color, climate = regions.other) {
   const n = seed(pts, i),
     area = extent(pts);
+  if (!color && climate.walls && height <= 30)
+    return (
+      "facade" +
+      climate.styles[n % climate.styles.length] +
+      "|" +
+      climate.walls[(n >> 2) % climate.walls.length]
+    );
   let style;
   if (height > 30) style = [4, 4, 3, 6][n % 4];
   else if (height <= 9 && area < 260) style = [5, 5, 0, 6, 1][n % 5];
@@ -28,7 +83,14 @@ export function facade(pts, height, i, color) {
 }
 
 // Houses get pitched roofs; larger flat roofs get plant and vents.
-export function roof(pts, top, height, i, { add, slab, ox, oz }) {
+export function roof(
+  pts,
+  top,
+  height,
+  i,
+  { add, slab, ox, oz },
+  climate = regions.other,
+) {
   const area = extent(pts),
     n = seed(pts, i);
   let longest = 0,
@@ -60,7 +122,12 @@ export function roof(pts, top, height, i, { add, slab, ox, oz }) {
     u * sin + v * cos - oz,
   ];
   const middle = (v0 + v1) / 2;
-  if (height <= 10 && area < 300 && area > 0.72 * long * wide) {
+  if (
+    !climate.flat &&
+    height <= 10 &&
+    area < 300 &&
+    area > 0.72 * long * wide
+  ) {
     const rise = Math.min(3, wide * 0.32);
     const a = world(u0 - 0.3, v0 - 0.3, top),
       b = world(u1 + 0.3, v0 - 0.3, top),
@@ -78,7 +145,12 @@ export function roof(pts, top, height, i, { add, slab, ox, oz }) {
     );
     g.setAttribute("uv", new T.Float32BufferAttribute(new Float32Array(36), 2));
     g.computeVertexNormals();
-    add(g, ["roof|#8a4a3a", "roof|#56606a", "roof|#6d6255"][n % 3]);
+    const roofs = climate.roofs ?? [
+      "roof|#8a4a3a",
+      "roof|#56606a",
+      "roof|#6d6255",
+    ];
+    add(g, roofs[n % 3]);
   } else if (area > 350) {
     for (let k = 0; k < Math.min(5, 1 + area / 600); k++) {
       const u = u0 + long * (0.3 + 0.4 * ((n * (k + 3)) % 7) / 7),

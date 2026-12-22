@@ -45,7 +45,8 @@ export function cameraRig(camera, canvas) {
     camera.rotation.set(-0.12 + pitch, yaw, 0, "YXZ");
     camera.quaternion.premultiply(body.quaternion);
   }
-  function position(body, origin, yaw) {
+  // `pace` runs from 0 to 1 and pulls the chase camera down and in.
+  function position(body, origin, yaw, pace = 0) {
     if (view.mode === 2) {
       camera.position
         .set(-0.35, 0.635, 0.235)
@@ -58,7 +59,8 @@ export function cameraRig(camera, canvas) {
     if (view.mode === 1) return hood(body, yaw, view.pitch);
     const angle =
       follow(heading.setFromQuaternion(body.quaternion, "YXZ").y) + yaw;
-    const pitch = 0.29 + view.pitch;
+    const pitch = 0.27 - 0.08 * pace + view.pitch,
+      range = view.range * (1 - 0.13 * pace);
     aim.copy(body.position);
     aim.y += 0.59;
     arm.set(
@@ -68,21 +70,25 @@ export function cameraRig(camera, canvas) {
     );
     from.set(aim.x + origin.x, aim.y, aim.z + origin.z);
     to.set(
-      from.x + arm.x * view.range,
-      from.y + arm.y * view.range,
-      from.z + arm.z * view.range,
+      from.x + arm.x * range,
+      from.y + arm.y * range,
+      from.z + arm.z * range,
     );
     const blocked = world.raycastClosest(
       from,
       to,
-      { collisionFilterMask: 1 },
+      { collisionFilterMask: 1 | 8 },
       hit,
     );
-    const distance = blocked ? Math.max(0.25, hit.distance - 0.22) : view.range;
+    const distance = blocked ? Math.max(0.25, hit.distance - 0.22) : range;
     if (distance < 2.45) return hood(body, 0, 0);
     camera.position.copy(aim).addScaledVector(arm, distance);
     aim.y += Math.max(-0.3, (distance - 5) * 0.101);
     camera.lookAt(aim);
+    // A shiver at speed, from the road coming through.
+    const shake = Math.max(0, pace - 0.35) * 0.028;
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
   }
   return { view, position };
 }

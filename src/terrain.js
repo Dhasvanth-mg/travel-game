@@ -7,20 +7,13 @@ const field = new C.Heightfield(terrain.grid, { elementSize: 10 });
 
 export function elevation(x, z) {
   if (away) return 0;
-  const distance = Math.max(Math.abs(x), Math.abs(z));
   const edge = field.getHeightAt(
     600 + Math.max(-600, Math.min(x, 600)),
     600 - Math.max(-600, Math.min(z, 600)),
     true,
   );
-  if (distance <= 600) return edge;
-  const t = Math.min(1, (distance - 600) / 600);
-  const hills =
-    12 * Math.sin(x / 370) +
-    18 * Math.sin(z / 510) +
-    6 * Math.sin((x + z) / 240) +
-    3 * Math.cos((x - z) / 130);
-  return edge + (hills - edge) * t * t * (3 - 2 * t);
+  // Past the surveyed square the ground stays level with its edge.
+  return edge;
 }
 export function installGround(world, x, z, heights) {
   const grid = Array.from({ length: 11 }, (_, i) =>
@@ -67,25 +60,42 @@ export function ground(x, z, sample = elevation) {
   }
   return mesh;
 }
+// Kerb to kerb, in metres: [two-way, one-way].
 const nominalWidth = {
-  service: 4.4,
-  living_street: 5.4,
-  minor: 6.4,
-  residential: 6.4,
-  unclassified: 6.4,
-  tertiary: 7.4,
-  secondary: 8.4,
-  primary: 9.4,
-  motorway: 11,
-  trunk: 11,
+  service: [6, 5],
+  living_street: [7, 6],
+  minor: [9, 7],
+  residential: [9, 7],
+  unclassified: [8.5, 7],
+  tertiary: [11, 8.5],
+  secondary: [12.5, 9.5],
+  primary: [14, 11],
+  trunk: [15, 11.5],
+  motorway: [16, 12.5],
 };
 export function roadWidth(profile = {}) {
-  return profile.lanes
-    ? Math.min(17, Math.max(4.4, profile.lanes * 3.2 + 1))
-    : (nominalWidth[profile.kind] ?? 7.4);
+  if (profile.lanes)
+    return Math.min(19, Math.max(5, profile.lanes * 3.5 + 1.6));
+  const [both, one] = nominalWidth[profile.kind] ?? [9, 7];
+  if (profile.ramp) return 7.5;
+  return profile.oneway ? one : both;
 }
-export function pavement(segments, left, top, crossings = []) {
-  const resolution = 1024;
+// Painted lanes across the whole width.
+export function laneCount(profile = {}) {
+  const width = roadWidth(profile);
+  if (profile.lanes) return Math.min(5, profile.lanes);
+  if (width < 6.5) return 1;
+  return profile.oneway
+    ? Math.max(2, Math.floor((width - 1) / 3.4))
+    : 2 * Math.max(1, Math.floor((width - 1) / 6));
+}
+export function pavement(
+  segments,
+  left,
+  top,
+  crossings = [],
+  resolution = 1024,
+) {
   const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
   ctx.scale(resolution / size, resolution / size);
@@ -186,7 +196,7 @@ export function pavement(segments, left, top, crossings = []) {
       ctx.lineTo(end, offset);
       ctx.stroke();
     }
-    const lanes = Math.min(5, profile?.lanes ?? (width < 6 ? 1 : 2));
+    const lanes = laneCount(profile);
     const span = (width - 1) / lanes;
     for (let i = 0; i < lanes; i++) {
       for (const side of [-1, 1]) {
@@ -196,13 +206,14 @@ export function pavement(segments, left, top, crossings = []) {
       }
     }
     if (width >= 6) {
-      if (profile?.oneway) {
-        for (let i = 1; i < lanes; i++)
-          mark(span * (i - lanes / 2), "#ebe8d9", 0.145, true);
-      } else if (width >= 7) {
+      const middle = !profile?.oneway && width >= 7;
+      if (middle) {
         mark(-0.14, "#dba744", 0.13);
         mark(0.14, "#dba744", 0.13);
       }
+      for (let i = 1; i < lanes; i++)
+        if (!middle || i !== lanes / 2)
+          mark(span * (i - lanes / 2), "#ebe8d9", 0.145, true);
       for (const sign of [-1, 1])
         mark(sign * (width / 2 - 0.32), "#d3d0c2", 0.115);
     }

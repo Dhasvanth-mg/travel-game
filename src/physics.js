@@ -14,52 +14,96 @@ export class DrivingWorld extends C.World {
   }
 }
 export const world = new DrivingWorld({ gravity: new V(0, -9.81, 0) });
-// Walls never collide with each other, so test only what moves under forces.
-// A dense city has thousands of them.
-class MovingPairs extends C.Broadphase {
+// A dense city has thousands of walls, so they are filed by where they stand and
+// only what moves is kept in a list.
+const CELL = 24;
+class Streets extends C.Broadphase {
+  cells = new Map();
+  moving = new Set();
+  stamp = 0;
+  each(aabb, visit) {
+    for (
+      let i = Math.floor(aabb.lowerBound.x / CELL);
+      i <= Math.floor(aabb.upperBound.x / CELL);
+      i++
+    )
+      for (
+        let j = Math.floor(aabb.lowerBound.z / CELL);
+        j <= Math.floor(aabb.upperBound.z / CELL);
+        j++
+      )
+        visit(i * 1048576 + j);
+  }
+  insert(body) {
+    if (body.type !== C.Body.STATIC) return this.moving.add(body);
+    body.updateAABB();
+    const [shape] = body.shapes;
+    if (shape instanceof C.Heightfield) {
+      // The library calls these infinitely large. A ground tile is square and
+      // reaches toward negative Z from its corner.
+      const span = (shape.data.length - 1) * shape.elementSize,
+        { x, z } = body.position;
+      body.aabb.lowerBound.set(x, -1e5, z - span);
+      body.aabb.upperBound.set(x + span, 1e5, z);
+    }
+    body.filed = [];
+    this.each(body.aabb, (key) => {
+      if (!this.cells.has(key)) this.cells.set(key, new Set());
+      this.cells.get(key).add(body);
+      body.filed.push(key);
+    });
+  }
+  delete(body) {
+    this.moving.delete(body);
+    for (const key of body.filed ?? []) {
+      const cell = this.cells.get(key);
+      cell?.delete(body);
+      if (cell && !cell.size) this.cells.delete(key);
+    }
+    body.filed = null;
+  }
+  aabbQuery(world, aabb, result = []) {
+    const stamp = ++this.stamp;
+    this.each(aabb, (key) => {
+      for (const b of this.cells.get(key) ?? []) {
+        if (b.seen === stamp) continue;
+        b.seen = stamp;
+        if (b.aabb.overlaps(aabb)) result.push(b);
+      }
+    });
+    for (const b of this.moving) {
+      if (b.aabbNeedsUpdate) b.updateAABB();
+      if (b.aabb.overlaps(aabb)) result.push(b);
+    }
+    return result;
+  }
   collisionPairs(world, first, second) {
-    for (const a of world.bodies) {
+    for (const a of this.moving) {
       if (a.type !== C.Body.DYNAMIC) continue;
-      for (const b of world.bodies) {
+      if (a.aabbNeedsUpdate) a.updateAABB();
+      for (const b of this.aabbQuery(world, a.aabb)) {
         if (a === b || (b.type === C.Body.DYNAMIC && b.id < a.id)) continue;
         if (this.needBroadphaseCollision(a, b))
           this.intersectionTest(a, b, first, second);
       }
     }
   }
-  // Suspension and camera rays stay close to the car, so keep a short list of
-  // what is nearby and rebuild it only on leaving that area or changing walls.
-  region = new C.AABB();
-  near = null;
-  aabbQuery(world, aabb, result = []) {
-    if (!this.near || !this.region.contains(aabb)) {
-      this.region.copy(aabb);
-      for (const axis of ["x", "y", "z"]) {
-        this.region.lowerBound[axis] -= 25;
-        this.region.upperBound[axis] += 25;
-      }
-      this.near = world.bodies.filter((b) => {
-        if (b.aabbNeedsUpdate) b.updateAABB();
-        return b.type !== C.Body.STATIC || b.aabb.overlaps(this.region);
-      });
-    }
-    for (const b of this.near) {
-      if (b.aabbNeedsUpdate) b.updateAABB();
-      if (b.aabb.overlaps(aabb)) result.push(b);
-    }
-    return result;
-  }
 }
-world.broadphase = new MovingPairs();
-for (const change of ["addBody", "removeBody"])
-  world.addEventListener(change, () => (world.broadphase.near = null));
+world.broadphase = new Streets();
+world.addEventListener("addBody", ({ body }) => world.broadphase.insert(body));
+world.addEventListener("removeBody", ({ body }) =>
+  world.broadphase.delete(body),
+);
 // The default contact table grows with the square of the body count and is
 // cleared every step.
 world.collisionMatrix = new C.ObjectCollisionMatrix();
 world.collisionMatrixPrevious = new C.ObjectCollisionMatrix();
+// Ground and road decks, which a shoved car rides on rather than collides with.
+export const GROUND = 8;
 export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
   const b = new C.Body({
     mass,
+    material: world.defaultMaterial,
     position: new V(x, y, z),
     shape: new C.Box(new V(w / 2, h / 2, d / 2)),
   });
@@ -67,9 +111,31 @@ export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
   world.addBody(b);
   return b;
 }
+// A sloping piece of bridge: deck, rail or pillar.
+export function slab(x, y, z, w, h, d, yaw, pitch) {
+  const b = new C.Body({
+    material: world.defaultMaterial,
+    position: new V(x, y, z),
+    shape: new C.Box(new V(w / 2, h / 2, d / 2)),
+  });
+  b.quaternion.setFromEuler(pitch, yaw, 0, "YXZ");
+  if (h < 0.9 && w > 2) b.collisionFilterGroup = GROUND;
+  world.addBody(b);
+  return b;
+}
 export const car = box(1.8, 1, 0, 1.84, 0.78, 4.2, 0, 1200);
 car.collisionFilterGroup = 2;
-car.linearDamping = 0.09;
+car.linearDamping = 0.01;
+// Glancing off a wall should slide, not snag.
+car.material = new C.Material("bodywork");
+world.addContactMaterial(
+  new C.ContactMaterial(car.material, world.defaultMaterial, {
+    friction: 0.08,
+    restitution: 0.18,
+  }),
+);
+// What damage has done to the running gear.
+export const wear = { engine: 1, pull: 0 };
 export const rig = new C.RaycastVehicle({
   chassisBody: car,
   indexRightAxis: 0,
@@ -118,11 +184,25 @@ export function tick(keys, walking, yaw, wet) {
     1 / 90,
   );
   drive.braking = braking;
+  // Air and rolling resistance set the top speed; a little downforce keeps the
+  // car planted when it gets there.
+  const vx = car.velocity.x,
+    vz = car.velocity.z,
+    pace = Math.hypot(vx, vz);
+  if (pace > 0.5) {
+    const drag = 0.4 * pace * pace + 180;
+    car.force.x -= (vx / pace) * drag;
+    car.force.z -= (vz / pace) * drag;
+    car.force.y -= 0.3 * pace * pace;
+  }
+  // Bent steering pulls to one side once rolling.
+  const pull = wear.pull * Math.min(1, pace / 12);
   for (let i = 0; i < 4; i++) {
     rig.wheelInfos[i].frictionSlip = wet ? 1 : 2;
-    rig.setBrake(braking ? 35 : 0, i);
-    rig.applyEngineForce(force / 4, i);
-    if (i < 2) rig.setSteeringValue(drive.angle, i);
+    // With no pedal held a near-stationary car stays put, even on a hill.
+    rig.setBrake(braking ? 45 : !gas && pace < 1.2 ? 16 : 0, i);
+    rig.applyEngineForce((force * (0.35 + 0.65 * wear.engine)) / 4, i);
+    if (i < 2) rig.setSteeringValue(drive.angle + pull, i);
   }
   world.step(1 / 90);
 }

@@ -1,6 +1,44 @@
 import * as T from "three";
 import { keepStreet } from "./hybrid.js";
 
+// Road surface for bridges and ramps, matching the paint on the ground. One
+// repeat covers 12 metres of road.
+const roads = new Map();
+export function roadSurface(key) {
+  if (roads.has(key)) return roads.get(key);
+  const [, lanes, oneway, width] = key.split("|").map(Number);
+  const full = width + 1.4;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  const scale = canvas.width / full;
+  ctx.fillStyle = "#a8a397";
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.fillStyle = "#595a5b";
+  ctx.fillRect(0.7 * scale, 0, width * scale, 512);
+  const line = (offset, color, thick, dashed) => {
+    ctx.fillStyle = color;
+    const u = (full / 2 + offset - thick / 2) * scale;
+    for (let v = 0; v < 512; v += dashed ? 384 : 512)
+      ctx.fillRect(u, v, thick * scale, dashed ? 130 : 512);
+  };
+  for (const side of [-1, 1])
+    line(side * (width / 2 - 0.32), "#d3d0c2", 0.13, false);
+  const middle = !oneway && width >= 7;
+  if (middle)
+    for (const side of [-1, 1]) line(side * 0.14, "#dba744", 0.13, false);
+  for (let i = 1; i < lanes; i++)
+    if (!middle || i !== lanes / 2)
+      line(((width - 1) / lanes) * (i - lanes / 2), "#ebe8d9", 0.145, true);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 16;
+  roads.set(key, map);
+  return map;
+}
+
 function randomSequence() {
   let state = 573;
   return () =>
@@ -8,7 +46,7 @@ function randomSequence() {
 }
 // Use independent frequencies for aggregate, wear, and larger resurfaced patches.
 let grain;
-export function pavementDetail(material) {
+export function pavementDetail(material, hybrid = true) {
   if (!grain) {
     const random = randomSequence();
     grain = new T.DataTexture(
@@ -37,8 +75,9 @@ export function pavementDetail(material) {
       diffuseColor.rgb *= 1.+grit*.45+wear*.24+stain*.17;
    `,
       );
-    keepStreet(shader);
+    if (hybrid) keepStreet(shader);
   };
+  material.customProgramCacheKey = () => "ground" + hybrid;
 }
 
 let canopy;

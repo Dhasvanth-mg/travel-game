@@ -267,7 +267,7 @@
     }
     /* Developer readouts stay in the DOM but off the driving view. */
     header small,
-    #stream[data-ready="true"] {
+    #stream[data-waiting="false"] {
       position: absolute;
       opacity: 0;
       pointer-events: none;
@@ -746,7 +746,7 @@
       color: #e8eef2;
       font-family: var(--display);
     }
-    #stream:not([data-ready="true"]) {
+    #stream:not([data-waiting="false"]) {
       position: fixed;
       left: 50%;
       top: 42%;
@@ -866,7 +866,18 @@
         border-radius: 14px;
       }
     }
-  </style>
+        #damage {
+        position: fixed;
+        right: 28px;
+        bottom: 150px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(130, 34, 18, 0.82);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+      }
+</style>
   <div id="hud">
     <header>
       <div id="street">State College</div>
@@ -903,6 +914,7 @@
       <kbd>M</kbd> Map <kbd>J</kbd> Trip
     </div>
     <div id="trip" hidden></div>
+    <div id="damage" hidden></div>
     <div id="msg" role="status" hidden></div>
   </div>
   <div id="googleCredit" hidden></div>
@@ -1014,6 +1026,7 @@
         <div>Start a trip <kbd>J</kbd></div>
         <div>Sound <kbd>V</kbd></div>
         <div>Traffic <kbd>B</kbd></div>
+        <div>Repair the car <kbd>U</kbd></div>
       </div>
       <p>
         Press M to open the map, then click to set a waypoint. A solid line

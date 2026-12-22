@@ -120,7 +120,7 @@ export function daylight(scene, renderer, reflect = () => {}) {
     colors.cloudLight.value.set(look.cloud);
     colors.cloudShade.value.set(look.shade);
     colors.cover.value = fog ? 0.75 : 0.5;
-    scene.fog = new T.Fog(colors.horizon.value, fog ? 5 : 95, fog ? 70 : 360);
+    scene.fog = new T.Fog(colors.horizon.value, fog ? 5 : 130, fog ? 70 : 520);
     fill.color.set(look.sky);
     fill.groundColor.set(look.ground);
     fill.intensity = look.fill;

@@ -81,3 +81,22 @@ Visual overhaul outcome. Built: bloom, grade, vignette and speed blur; new day a
 Follow-up (2026-12-22): commit and push automatically. Scope: commit the visual overhaul and push branch feel-teleport-buildings to origin; keep committing and pushing finished work from here on. main is not merged. Acceptance: remote branch matches local, no API key in any pushed commit.
 
 Follow-up (2026-12-22): merge and push. Scope: fast-forward main to feel-teleport-buildings and push it. Acceptance: origin/main matches local main. Status: done; origin/main matched local main after the push. No code changed in the merge, so no tests were rerun.
+
+## World, driving and traffic pass (2026-12-22)
+Request (with screenshots at Penn State and Shibuya): fix height maps (random dips and rises); make bridges, underpasses and overpasses work; improve rendering; better collisions; real-time or average traffic; realistic damage; fix road scaling and speed (70 km/h feels like nothing); AI drivers stop for good after a collision; a solution for places without Google 3D coverage.
+Causes found: tiles whose elevation request failed fell back to invented sine-wave hills; one global height offset left Google tiles above or below the road, and our ground was hidden outside the road, showing sky; bridge and tunnel tags were never read, so tunnels and overpasses were all drawn on the ground; drag of about 0.09 per second capped the car near 100 km/h; a struck car was told to wait and then blocked itself.
+Scope and acceptance:
+1. Heights: no invented hills; smoothed elevation; roads level across their width. Accept: neighbouring tiles match, road grade stays bounded in a test.
+2. Bridges, overpasses, underpasses: drivable decks at the right level, ramps, cuttings under short tunnels, long tunnels left out. Accept: a test drives under and over a crossing.
+3. Google view: no sky holes; tiles follow our ground; cheaper height sampling.
+4. Road widths, top speed and sense of speed. Steering, suspension and tyres unchanged.
+5. Collisions and damage: struck cars are pushed, bodywork crumples, engine and steering suffer, repair key.
+6. Traffic: average density and speed by road type and local time; drivers follow, go round obstacles and drive on after a crash. Live traffic feeds need a separate paid API and are not included.
+7. Without Google 3D: water, parks, woods, trees and lamps from map data, regional building styles, far skyline, satellite ground where a key allows.
+Status: built, verified as below, committed to main.
+
+Outcome. Built: smoothed elevation with no invented hills; road height profile with bridge decks, ramps, rails, pillars and underpass cuttings; Google tiles shifted to follow our roads; wider roads with lane markings; less drag, more torque (0-100 km/h 5.5 s, about 200 km/h) and speed-sensitive camera; grid broadphase; dents, smoke, engine and steering wear, U to repair; average traffic with a rush-hour and off mode, drivers that go round obstacles and drive on; water, parks, trees, lamps, regional building styles and a far skyline; separate tile worker for the skyline.
+
+Verified on this laptop: npm test (now with road profile, bridge drive and damage tests), views, cache, realtime, online and places pass. The long-drive restore tolerance now scales with saved speed. Road model run on live data for Pittsburgh, Shibuya, a State College interchange and Los Angeles: 99% of road at or below 9% grade, mapped crossings at least 4.6 m clear. Browser screenshots without a key: home, North Atherton, Shibuya, Pittsburgh, Los Angeles, Sharjah. With the user's key, supplied through an environment variable and never written to the repository: Google active with no sky holes at North Atherton, Shibuya, Times Square and Beaver Stadium; Sharjah stays map-built. Damage and repair checked by driving into a wall. About 33-72 fps across those runs.
+
+Limitations: live traffic feeds are not connected (average model only); signals and turn rules are ignored; parking-garage ramps and tunnels over 220 m are left out; a few short steps remain on dense stacked junctions in Shibuya and Pittsburgh; Google's mesh is melted at street level and some blobs overhang the road near the stadium; optional satellite ground for non-US places was not built; no person has driven this pass.

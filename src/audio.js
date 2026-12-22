@@ -108,6 +108,24 @@ export function sound() {
     });
   }
 
+  // Another driver losing patience, quieter with distance.
+  function horn(distance = 10) {
+    if (!nodes) return;
+    const level = 0.12 / Math.max(1, distance / 10),
+      at = ctx.currentTime;
+    for (const frequency of [392, 494]) {
+      const oscillator = ctx.createOscillator(),
+        gain = ctx.createGain();
+      oscillator.type = "square";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(level, at);
+      gain.gain.setTargetAtTime(0, at + 0.4, 0.03);
+      oscillator.connect(gain).connect(nodes.master);
+      oscillator.start(at);
+      oscillator.stop(at + 0.6);
+    }
+  }
+
   function quiet(paused) {
     if (ctx) void ctx[paused ? "suspend" : "resume"]();
   }
@@ -119,5 +137,5 @@ export function sound() {
     return !muted;
   }
 
-  return { start, update, impact, chime, quiet, toggle };
+  return { start, update, impact, chime, horn, quiet, toggle };
 }

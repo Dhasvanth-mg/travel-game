@@ -120,7 +120,7 @@ function tile(kind, x, y, notify) {
   tiles.delete(key);
   if (!item || item.expires < Date.now()) {
     item = { kind, x, y, key, listeners: new Set() };
-    if (queue.length > 40) {
+    if (queue.length > 200) {
       const expired = queue.shift();
       expired.image = null;
       expired.expires = Date.now() + 6000;
@@ -131,7 +131,7 @@ function tile(kind, x, y, notify) {
     pump();
   }
   tiles.set(key, item);
-  if (tiles.size > 96) tiles.delete(tiles.keys().next().value);
+  if (tiles.size > 220) tiles.delete(tiles.keys().next().value);
   if (item.image === undefined) item.listeners.add(notify);
   return item.image;
 }
@@ -199,7 +199,8 @@ export function drawImagery(ctx, kind, [x, z], worldToCanvas, notify) {
   return dims;
 }
 
-export function paintGround(texture, pavement, x, z, size, report) {
+export function paintGround(texture, tile, x, z, size, report) {
+  const { bitmap: pavement, cover } = tile;
   const ctx = texture.image.getContext("2d");
   const transform = new DOMMatrix()
     .scale(ctx.canvas.width / size)
@@ -214,8 +215,10 @@ export function paintGround(texture, pavement, x, z, size, report) {
   function paint() {
     scheduled = false;
     if (disposed) return;
-    ctx.fillStyle = "#587c3c";
+    ctx.fillStyle = tile.base ?? "#587c3c";
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    // Parks and water from the map, until photographs cover them.
+    if (cover) ctx.drawImage(cover, 0, 0, ctx.canvas.width, ctx.canvas.height);
     // Richer, darker orthophotos sit better beside lit geometry.
     ctx.filter = "saturate(1.4) contrast(1.1) brightness(0.8)";
     const result = drawImagery(
@@ -234,5 +237,6 @@ export function paintGround(texture, pavement, x, z, size, report) {
   return () => {
     disposed = true;
     pavement.close();
+    cover?.close();
   };
 }

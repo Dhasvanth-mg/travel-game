@@ -1,7 +1,11 @@
 import { frontage } from "./frontage.js";
 import { setOrigin, away } from "./projection.js";
 import { landmarks } from "./landmarks.js";
-import { facade, roof, commercial } from "./buildings.js";
+import { facade, roof, commercial, region, farColor } from "./buildings.js";
+import { elevate } from "./profile.js";
+import { decks } from "./decks.js";
+import { scenery, groundCover } from "./scenery.js";
+import { coords } from "./projection.js";
 import { wallUV } from "./facade.js";
 import { plantings, details } from "./streetscape.js";
 import { clipRoad } from "./routes.js";
@@ -50,26 +54,26 @@ for (const [kind, points] of [
     props.get(key).push({ u, v, kind, seed });
   });
 }
-export function generate(key, geo, sample) {
+export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   const [x, z] = key.split(",").map((n) => Number(n) * size);
   const ox = x,
     oz = z;
-  const boxes = [];
-  const box = (...args) => boxes.push(args);
+  const boxes = [],
+    furniture = [];
+  let solids = boxes;
+  const box = (...args) => solids.push(args);
   const batches = new Map();
   function add(g, c) {
     if (!batches.has(c)) batches.set(c, []);
-    batches.get(c).push(g);
+    batches.get(c).push(g.index ? g.toNonIndexed() : g);
   }
   function slab(x, y, z, w, h, d, c, a = 0, solid = false) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
-  const storefront = away ? () => {} : frontage(ox, oz, sample, slab, add);
-  if (!away) details(x, z, props.get(key) ?? [], sample, add, slab);
-  const sites = landmarks(x, z, size, sample, { add, box, slab });
+  const climate = region(...coords(x + 50, z + 50).reverse());
   const outlines = [];
-  const segments = geo?.roads ?? [...roads];
+  const segments = [...(geo?.around ?? roads)];
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
     for (let i = -1; i <= 1; i++) {
       const u = x + i * 100,
@@ -86,6 +90,37 @@ export function generate(key, geo, sample) {
         ]);
     }
   }
+  const shaped = elevate(segments, dem);
+  const sample = matchEdges(shaped.terrain, anchors);
+  const near = shaped.roads.filter(
+    ([[a, b], [c, d]]) =>
+      Math.max(a, c) >= x - 14 &&
+      Math.min(a, c) <= x + size + 14 &&
+      Math.max(b, d) >= z - 14 &&
+      Math.min(b, d) <= z + size + 14,
+  );
+  const storefront =
+    away || far ? () => {} : frontage(ox, oz, sample, slab, add);
+  // Trees and lamp posts are solid, but give way to Google's own.
+  const plant = (items) => {
+    solids = furniture;
+    details(x, z, items, sample, add, slab);
+    solids = boxes;
+  };
+  if (!far) {
+    if (!away && !geo) plant(props.get(key) ?? []);
+    if (geo)
+      plant(
+        scenery(
+          x,
+          z,
+          size,
+          { roads: near, areas: geo.areas, blocks: geo.footprints },
+          climate,
+        ),
+      );
+  }
+  const sites = landmarks(x, z, size, sample, { add, box, slab });
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 600) {
     let seed = Math.imul(x / 100, 73856093) ^ Math.imul(z / 100, 19349663);
     const random = () =>
@@ -130,7 +165,23 @@ export function generate(key, geo, sample) {
     const shape = new T.Shape(
       pts.map(([x, z]) => new T.Vector2(x - ox, oz - z)),
     );
-    const style = facade(pts, height ?? 6 + (i % 5) * 3, i, color);
+    // The far skyline is one plain mesh per tile.
+    if (far) {
+      const block = new T.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: false,
+        UVGenerator: wallUV,
+      })
+        .rotateX(-Math.PI / 2)
+        .translate(0, base, 0);
+      const tone = new T.Color(farColor(pts, i, color, climate));
+      const colors = new Float32Array(block.attributes.position.count * 3);
+      for (let k = 0; k < colors.length; k += 3) tone.toArray(colors, k);
+      block.setAttribute("color", new T.BufferAttribute(colors, 3));
+      add(block, "far");
+      return;
+    }
+    const style = facade(pts, height ?? 6 + (i % 5) * 3, i, color, climate);
     add(
       new T.ExtrudeGeometry(shape, {
         depth: h,
@@ -141,7 +192,15 @@ export function generate(key, geo, sample) {
         .translate(0, base, 0),
       way === 431253547 ? "campus" : style,
     );
-    if (!way) roof(pts, base + h, height ?? 6 + (i % 5) * 3, i, { add, slab, ox, oz });
+    if (!way)
+      roof(
+        pts,
+        base + h,
+        height ?? 6 + (i % 5) * 3,
+        i,
+        { add, slab, ox, oz },
+        climate,
+      );
     for (let j = 1; j < pts.length; j++) {
       let [x, z] = pts[j - 1],
         [u, v] = pts[j],
@@ -239,12 +298,15 @@ export function generate(key, geo, sample) {
   }
   if (!away && key === keyAt(13, 0)) pavilion(13, 0, 10, 12);
 
+  const spans = decks(near, sample, { x, z, size, add });
+
   const meshes = [];
   function pack(g, color) {
     meshes.push({
       position: g.attributes.position.array,
       normal: g.attributes.normal.array,
       uv: g.attributes.uv.array,
+      tint: g.attributes.color?.array,
       index: g.index?.array,
       color,
     });
@@ -253,54 +315,78 @@ export function generate(key, geo, sample) {
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   const map = {
     outlines,
-    roads: segments.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
+    roads: near.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
   };
   return {
     key,
-    boxes,
+    far,
+    boxes: far ? [] : boxes,
+    furniture: far ? [] : furniture,
+    spans: far ? [] : spans,
     meshes,
     map,
-    bitmap: pavement(segments, x, z, away ? [] : crossings),
+    // Raised road is its own surface, so it is not painted on the ground too.
+    bitmap: pavement(
+      near.filter((r) => !r[4].deck),
+      x,
+      z,
+      away || far ? [] : crossings,
+      far ? 256 : 1024,
+    ),
+    ...groundCover(geo?.areas ?? [], x, z, size),
   };
 }
-self.onmessage = async ({ data: { key, online, anchors, frame } }) => {
+// Ground level last seen, so a failed download does not drop a tile to zero.
+let level = null;
+self.onmessage = async ({ data: { key, online, anchors, frame, far } }) => {
   if (frame) setOrigin(...frame);
   const [x, z] = key.split(",").map((v) => Number(v) * size);
-  const outside = Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 200;
   const distance = Math.max(Math.abs(x + 50), Math.abs(z + 50));
+  const outside = distance > 200;
   let [geo, measured] = await Promise.all([
-    outside || away ? streets(x, z, online) : null,
-    distance >= 550 || away ? relief(x, z, online).catch(() => null) : null,
+    // A wide margin keeps bridges and ramps identical from tile to tile.
+    outside || away ? streets(x, z, online, far ? 260 : 420) : null,
+    // Roads near the edge of the survey reach beyond it.
+    distance >= 80 || away ? relief(x, z, online).catch(() => null) : null,
   ]);
   // Elsewhere in the world there is no bundled district to fall back to.
   const mapped = !!geo;
-  if (away) geo ??= { roads: [], blocks: [] };
-  const sample = matchEdges(measured ?? elevation, anchors);
+  if (away) geo ??= { around: [], blocks: [], footprints: [], areas: [] };
+  if (measured && away) level = measured(x + 50, z + 50);
+  const flat = level;
+  const dem = measured ?? (away && flat !== null ? () => flat : elevation);
   let tile;
   try {
-    tile = generate(key, geo, sample);
+    tile = generate(key, geo, dem, { far, anchors });
   } catch (error) {
     if (!geo) throw error;
-    geo = away ? { roads: [], blocks: [] } : null;
-    tile = generate(key, geo, sample);
     console.warn(error.message);
+    geo = away
+      ? { around: [], blocks: [], footprints: [], areas: [] }
+      : null;
+    tile = generate(key, geo, dem, { far, anchors });
   }
   tile.source = mapped
     ? "map"
     : outside && online
       ? "fallback"
-      : Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 400
+      : distance > 400
         ? "procedural"
         : "local";
   tile.relief =
     distance < 600 && !away ? "USGS" : measured ? "Mapzen" : "Generated";
-  tile.features = geo ? geo.roads.length + geo.blocks.length : 0;
+  tile.features = geo ? geo.around.length + geo.blocks.length : 0;
 
   const buffers = tile.meshes.flatMap((m) => [
     m.position.buffer,
     m.normal.buffer,
     m.uv.buffer,
+    ...(m.tint ? [m.tint.buffer] : []),
     ...(m.index ? [m.index.buffer] : []),
   ]);
-  self.postMessage(tile, [tile.bitmap, ...buffers]);
+  self.postMessage(tile, [
+    tile.bitmap,
+    ...[tile.cover, tile.shine].filter(Boolean),
+    ...buffers,
+  ]);
 };
