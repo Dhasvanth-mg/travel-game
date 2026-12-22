@@ -39,9 +39,38 @@ function localFrame() {
   );
 }
 
+const probe = new T.Raycaster(),
+  downward = new T.Vector3(0, -1, 0);
+const surfaces = (group, x, z) => {
+  probe.set(new T.Vector3(x, 9000, z), downward);
+  return probe.intersectObject(group, true);
+};
+
+// Outside its 3D cities Google serves flat satellite imagery. Only geometry
+// standing above the street where the map has buildings counts as coverage.
+export function hasBuildings(group, street, footprints) {
+  let sampled = 0,
+    raised = 0;
+  // Each footprint may carry its own ground height, so hills are not roofs.
+  for (const [x, z, ground = street] of footprints) {
+    const hit = surfaces(group, x, z)[0];
+    if (!hit) continue;
+    sampled++;
+    if (hit.point.y - ground > 4) raised++;
+  }
+  return raised >= 3 && raised >= sampled * 0.3;
+}
+
 // Google Photorealistic 3D Tiles replace the generated scenery visually.
 // Driving and collisions still use the terrain and footprints underneath.
-export function googleBuildings(scene, camera, renderer, generated, message) {
+export function googleBuildings(
+  scene,
+  camera,
+  renderer,
+  generated,
+  stream,
+  message,
+) {
   const form = document.getElementById("googleForm"),
     input = document.getElementById("googleKey"),
     remove = document.getElementById("googleRemove"),
@@ -74,12 +103,15 @@ export function googleBuildings(scene, camera, renderer, generated, message) {
       ),
     }),
   );
+  tiles.errorTarget = 12;
   tiles.setCamera(camera);
   scene.add(tiles.group);
   const frame = localFrame();
   const state = { active: false, update };
   let lift = null,
     probed = 0,
+    loaded = 0,
+    told = false,
     failed = false;
   // The photographs already contain their lighting.
   tiles.addEventListener("load-model", ({ scene: model }) =>
@@ -92,10 +124,20 @@ export function googleBuildings(scene, camera, renderer, generated, message) {
     failed = true;
     message("Google 3D tiles did not load · Check the API key", 6000);
   });
-  const ray = new T.Raycaster(),
-    down = new T.Vector3(0, -1, 0),
-    from = new T.Vector3(),
-    list = [];
+  const list = [];
+
+  // Centres of the mapped buildings close to the player, in rendered space.
+  function nearby(focus, offset) {
+    return stream
+      .maps()
+      .flatMap((m) => m.outlines)
+      .map((pts) =>
+        [0, 1].map((k) => pts.reduce((sum, v) => sum + v[k], 0) / pts.length),
+      )
+      .filter(([x, z]) => Math.hypot(x - focus.x, z - focus.z) < 120)
+      .slice(0, 40)
+      .map(([x, z]) => [x - offset.x, z - offset.z, stream.height({ x, z })]);
+  }
 
   function place(offset) {
     const m = frame.clone();
@@ -114,10 +156,13 @@ export function googleBuildings(scene, camera, renderer, generated, message) {
     tiles.update();
     if (t > probed && Number.isFinite(ground)) {
       probed = t + 1000;
-      from.set(focus.x - offset.x, 9000, focus.z - offset.z);
-      ray.set(from, down);
-      const hits = ray.intersectObject(tiles.group, true);
+      const hits = surfaces(
+        tiles.group,
+        focus.x - offset.x,
+        focus.z - offset.z,
+      );
       if (hits.length) {
+        loaded ||= t;
         // The lowest surface is the street, not a tree or roof above it.
         const surface = hits[hits.length - 1].point.y;
         const next = (lift ?? 0) + ground - surface;
@@ -125,10 +170,20 @@ export function googleBuildings(scene, camera, renderer, generated, message) {
           lift === null || Math.abs(next - lift) > 4
             ? next
             : lift + (next - lift) * 0.25;
-        state.active = true;
+        place(offset);
+        state.active ||= hasBuildings(
+          tiles.group,
+          ground,
+          nearby(focus, offset),
+        );
+        if (!state.active && !told && t - loaded > 15000) {
+          told = true;
+          message("No Google 3D buildings here · Showing the map's", 6000);
+        }
       }
     }
     generated.visible = !state.active;
+    tiles.group.visible = state.active;
     list.length = 0;
     tiles.getAttributions(list);
     credit.hidden = !state.active;

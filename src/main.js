@@ -104,6 +104,7 @@ const photoreal = googleBuildings(
   camera,
   renderer,
   terrainRoot,
+  stream,
   message,
 );
 if (away) document.getElementById("photos").hidden = true;
