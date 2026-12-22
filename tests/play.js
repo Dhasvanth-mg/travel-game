@@ -36,17 +36,17 @@ try {
   await run(4);
   assert.match(
     await p.locator("#gps").innerText(),
-    /40\.79410, -77\.86202 \/ 226/,
+    /40\.79412, -77\.86205 \/ 226/,
   );
   await press("g");
   assert(await p.locator("#gps").isHidden());
   await p.screenshot({ path: "dist/start.png" });
   await press("e");
-  await p.keyboard.down("a");
+  await p.keyboard.down("d");
   let s = await run(24);
   console.log(s.foot.position);
-  assert(s.walking && s.foot.position.x < -9);
-  await p.keyboard.up("a");
+  assert(s.walking && s.foot.position.x > 9);
+  await p.keyboard.up("d");
   await press("t");
   await press("f");
   await press("k");
@@ -74,7 +74,7 @@ try {
   await p.keyboard.up("w");
   const away = await stats();
   assert(s.car.position.z < -200);
-  assert(!away.keys.split(";").includes("-1,0"));
+  assert(!away.keys.split(";").includes("0,0"));
   assert(+away.evicted > 0 && +away.generated - Number(away.evicted) === 25);
   await press("r");
   await run(1);
@@ -83,14 +83,14 @@ try {
   await ready();
   const back = await stats();
   assert(
-    back.keys.split(";").includes("-1,0") && +back.generated > +away.generated,
+    back.keys.split(";").includes("0,0") && +back.generated > +away.generated,
   );
   await press("e");
-  await p.keyboard.down("a");
+  await p.keyboard.down("d");
   const contact = await run(35);
-  await p.keyboard.up("a");
+  await p.keyboard.up("d");
   console.log("Regenerated pavilion counter", contact.foot.position.x);
-  assert(contact.foot.position.x < -14 && contact.foot.position.x > -14.5);
+  assert(contact.foot.position.x > 14 && contact.foot.position.x < 14.5);
   execFileSync("python", ["tests/tone.py"]);
   await p.setInputFiles("#tracks", os.tmpdir() + "/travel-tone.wav");
   await p.waitForFunction(
@@ -98,7 +98,7 @@ try {
     null,
     { polling: 100, timeout: 4000 },
   );
-  await press("m");
+  await press("p");
 } finally {
   await browser.close();
 }

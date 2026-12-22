@@ -360,13 +360,11 @@
       overflow: hidden;
       background: var(--ink);
     }
-    #map.expanded {
-      width: min(43vw, 53vh, 480px);
-    }
+
     #plan {
       width: 100%;
       height: auto;
-      cursor: crosshair;
+      cursor: pointer;
     }
     #remaining {
       color: var(--amber);
@@ -379,9 +377,7 @@
         width: clamp(82px, 23vw, 136px);
         bottom: 25px;
       }
-      #map.expanded {
-        width: min(51vw, 52vh);
-      }
+
       #remaining {
         font-size: 10px;
         padding: 2px;
@@ -389,6 +385,127 @@
       #msg {
         bottom: 26px;
         max-width: 36vw;
+      }
+    }
+    #atlas {
+      position: fixed;
+      inset: 0;
+      border: 0;
+      border-radius: 0;
+      max-width: none;
+      max-height: none;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      padding: 0;
+    }
+    #sheet {
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #sheet:active {
+      cursor: grabbing;
+    }
+    #atlas nav,
+    #mapTools,
+    #mapInfo,
+    #destination,
+    #mapSource {
+      position: absolute;
+      background: var(--panel);
+      border-radius: 6px;
+    }
+    #atlas nav {
+      left: var(--pad);
+      top: var(--pad);
+      display: flex;
+      align-items: center;
+      padding: 6px;
+      gap: 5px;
+    }
+    #atlas button {
+      padding: 10px 15px;
+      font-weight: 600;
+      border-radius: 4px;
+    }
+    #atlas button:hover {
+      background: #465e64;
+      text-decoration: none;
+    }
+    #atlas #back {
+      color: var(--ink);
+      background: var(--amber);
+    }
+    #mapCoords {
+      padding: 0 12px;
+      color: #d1dcdf;
+    }
+    #mapTools {
+      right: var(--pad);
+      top: var(--pad);
+      display: grid;
+      text-align: center;
+      padding: 5px;
+    }
+    #atlas #closer,
+    #atlas #farther {
+      font-size: 22px;
+      line-height: 1;
+    }
+    #mapTools span {
+      padding: 8px;
+      color: var(--amber);
+      font-weight: 700;
+    }
+    #mapInfo {
+      left: var(--pad);
+      bottom: var(--pad);
+      padding: 10px 14px;
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      font-size: 13px;
+    }
+    #measure {
+      text-align: center;
+      border-bottom: 2px solid white;
+      white-space: nowrap;
+    }
+    #atlas #destination {
+      right: var(--pad);
+      bottom: var(--pad);
+      color: var(--amber);
+    }
+    #mapSource {
+      bottom: 0;
+      left: 0;
+      padding: 1px 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    @media (max-width: 740px), (max-height: 450px) {
+      #mapCoords,
+      #mapTips {
+        display: none;
+      }
+      #atlas button {
+        padding: 7px 9px;
+        font-size: 12px;
+      }
+      #mapTools {
+        top: 72px;
+      }
+      #mapInfo,
+      #atlas #destination {
+        bottom: 21px;
+      }
+      #mapInfo {
+        padding: 5px 7px;
+      }
+      #mapSource {
+        font-size: 9px;
       }
     }
   </style>
@@ -402,6 +519,7 @@
     </header>
     <div id="controls">
       <button id="resume" hidden>Resume last drive</button>
+      <button id="openMap">Map <kbd>M</kbd></button>
       <button id="pause">Menu <kbd>Esc</kbd></button>
     </div>
     <div id="map">
@@ -409,8 +527,8 @@
         id="plan"
         width="640"
         height="480"
-        aria-label="Heading-up local map. Click to place a waypoint."
-        title="Click to place a waypoint. Right-click to clear."
+        aria-label="Open full map"
+        title="Open map (M)"
       ></canvas>
       <button id="remaining" hidden title="Clear waypoint"></button>
     </div>
@@ -423,13 +541,37 @@
     </div>
     <div id="help">
       <kbd>WASD</kbd> Drive <kbd>C</kbd> Camera <kbd>E</kbd> Exit
-      <kbd>N</kbd> Map
+      <kbd>M</kbd> Map
     </div>
     <div id="msg" role="status" hidden></div>
   </div>
   <a id="credits" href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
     >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen</a
   >
+  <dialog id="atlas" aria-label="World map">
+    <canvas
+      id="sheet"
+      aria-label="North-up map. Drag to pan, scroll to zoom and click to set a waypoint."
+    ></canvas>
+    <nav>
+      <button id="back">Back to game</button><span id="mapCoords"></span>
+    </nav>
+    <div id="mapTools">
+      <span>↑ N</span><button id="closer" aria-label="Zoom in">+</button
+      ><button id="farther" aria-label="Zoom out">−</button
+      ><button id="locate">Center</button>
+    </div>
+    <div id="mapInfo">
+      <span id="measure"></span
+      ><span id="mapTips"
+        >Drag to pan · Scroll to zoom · Click to set a waypoint</span
+      >
+    </div>
+    <button id="destination" hidden></button>
+    <div id="mapSource">
+      Loaded streets · © OpenStreetMap contributors · OpenFreeMap · OpenMapTiles
+    </div>
+  </dialog>
   <dialog id="menu" aria-labelledby="paused">
     <div class="row">
       <h1 id="paused">Paused</h1>
@@ -446,7 +588,8 @@
         <div>Look around <kbd>Drag</kbd></div>
         <div>Chase zoom <kbd>Wheel</kbd></div>
         <div>Show GPS <kbd>G</kbd></div>
-        <div>Map size <kbd>N</kbd></div>
+        <div>Full map <kbd>M</kbd></div>
+        <div>Mini map <kbd>N</kbd></div>
         <div>Clear waypoint <kbd>X</kbd></div>
         <div>Time of day <kbd>T</kbd></div>
         <div>Fog <kbd>F</kbd></div>
@@ -454,9 +597,9 @@
         <div>Toggle HUD <kbd>H</kbd></div>
       </div>
       <p>
-        Click the map to set a waypoint. A solid line follows nearby roads.
-        Dashes show the direct bearing. At spawn, exit and walk left to enter
-        the pavilion through the orange doorway.
+        Press M to open the map, then click to set a waypoint. A solid line
+        follows nearby roads. Dashes show the direct bearing. At spawn, exit and
+        walk right to enter the pavilion through the orange doorway.
       </p>
     </section>
     <section>
@@ -472,7 +615,7 @@
         multiple
       />
       <p>
-        <kbd>M</kbd> &nbsp;
+        <kbd>P</kbd> &nbsp;
         <span id="radio">Choose tracks to start a playlist</span>
       </p>
     </section>

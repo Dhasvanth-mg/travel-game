@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import data from "../data/downtown.json" with { type: "json" };
 import { ground, elevation, pavement, size } from "./terrain";
 const local = ([x, z]) => [
-  (x + 214) * 0.695 + (z + 123) * 0.719,
+  -(x + 214) * 0.695 - (z + 123) * 0.719,
   (x + 214) * 0.719 - (z + 123) * 0.695,
 ];
 
@@ -182,19 +182,19 @@ export function generate(key, geo, sample) {
     ]);
     const wall = (dx, dz, width, depth) =>
       slab(x + dx, 2, z + dz, width, 4, depth, 0xf4d6a0, 0, true);
-    wall(-w / 2, 0, 0.3, d);
+    wall(w / 2, 0, 0.3, d);
     for (let s of [-1, 1]) {
       wall(0, (s * d) / 2, w, 0.3);
-      wall(w / 2, (s * (d + 2.6)) / 4, 0.3, (d - 2.6) / 2);
+      wall(-w / 2, (s * (d + 2.6)) / 4, 0.3, (d - 2.6) / 2);
     }
     slab(x, 4, z, w + 1, 0.35, d + 1, 0x12605f, 0, true);
     slab(x, 0.04, z, w, 0.05, d, 0xc69669);
-    slab(x + w / 2, 3.4, z, 0.5, 1, 3, 0xf8853b, 0, true);
-    slab(x - 2, 0.52, z, 1, 1, 5, 0x176667, 0, true);
+    slab(x - w / 2, 3.4, z, 0.5, 1, 3, 0xf8853b, 0, true);
+    slab(x + 2, 0.52, z, 1, 1, 5, 0x176667, 0, true);
     for (let s of [-1, 1])
       slab(x, 2, z + s * (d / 2 - 0.2), 5, 2, 0.1, 0x315561);
   }
-  if (key === keyAt(-13, 0)) pavilion(-13, 0, 10, 12);
+  if (key === keyAt(13, 0)) pavilion(13, 0, 10, 12);
 
   const meshes = [];
   function pack(g, color) {

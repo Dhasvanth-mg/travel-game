@@ -78,7 +78,8 @@ const message = (text) => {
     el("help").hidden = false;
   }, 1900);
 };
-const plan = roadMap(stream, message);
+const plan = roadMap(stream);
+if (location.hash === "#map") plan.full.open();
 const menu = el("menu");
 el("pause").onclick = () => {
   keys = {};
@@ -154,6 +155,17 @@ const share = sharedSession(el("resume"), restore, message);
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
   if (menu.open) return;
+  if (k === "m" || plan.full.active) {
+    keys = {};
+    if (e.repeat) return;
+    if (k === "m" || k === "escape") {
+      e.preventDefault();
+      if (plan.full.active) plan.full.close();
+      else plan.full.open();
+    }
+    if (k === "x") plan.clear();
+    return;
+  }
   if (k === "escape") {
     e.preventDefault();
     if (!e.repeat) el("pause").click();
@@ -176,7 +188,7 @@ onkeydown = (e) => {
         message("Driving");
       } else message("Move closer to the car");
     } else if (car.velocity.length() < 1) {
-      car.pointToWorldFrame({ x: -1.8, y: 0.15, z: 0 }, foot.position);
+      car.pointToWorldFrame({ x: 1.8, y: 0.15, z: 0 }, foot.position);
       foot.velocity.setZero();
       yaw = new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
       mode(true);
@@ -186,7 +198,7 @@ onkeydown = (e) => {
   if (k === "n") plan.cycle();
   if (k === "x") plan.clear();
   if (k === "h") el("hud").hidden = !el("hud").hidden;
-  if (k === "m") toggleAudio();
+  if (k === "p") toggleAudio();
   if (k === "g") el("gps").hidden = !el("gps").hidden;
   if (k === "f") fog = !fog;
   if (k === "t") dusk = !dusk;
@@ -235,6 +247,25 @@ function frame(t) {
     )
   ) {
     last = t;
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (plan.full.active) {
+    keys = {};
+    last = t;
+    const focus = walking ? foot.position : car.position;
+    const heading = walking
+      ? yaw
+      : new T.Euler().setFromQuaternion(
+          new T.Quaternion().copy(car.quaternion),
+          "YXZ",
+        ).y;
+    plan.draw(
+      focus,
+      heading,
+      walking ? car.position : null,
+      navigation(focus.x, focus.z, heading).bearing,
+    );
     requestAnimationFrame(frame);
     return;
   }

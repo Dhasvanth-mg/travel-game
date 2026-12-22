@@ -17,8 +17,8 @@ image = Image.open(path)
 assert image.size == (221,221) and image.mode == "F"
 
 def sample(x,z):
-    east = .695*x + .719*z - 214
-    south = .719*x - .695*z - 123
+    east = -.695*x + .719*z - 214
+    south = -.719*x - .695*z - 123
     u = 110 + (east/84400+.0005)*221/.026
     v = 110 + south/111060*221/.022
     assert 0 <= u < 220 and 0 <= v < 220
@@ -28,7 +28,7 @@ def sample(x,z):
 base = sample(0,0)
 def grade(x,z):
     # Level the pavilion and spawn pad and blend into surrounding relief.
-    weight = min(1,max(0,(math.hypot(x+7,z)-16)/20))
+    weight = min(1,max(0,(math.hypot(x-7,z)-16)/20))
     return round((sample(x,z)-base)*weight,2)
 
 grid = [[grade(x,z) for z in range(600,-601,-10)] for x in range(-600,601,10)]

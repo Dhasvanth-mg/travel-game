@@ -16,7 +16,7 @@ try {
   await ready();
   for (const [x, z] of [
     [2000, 1200],
-    [81, -1220],
+    [-81, -1220],
   ]) {
     await p.keyboard.press("r");
     await p.keyboard.press("k");
@@ -26,7 +26,7 @@ try {
         s.car.position = position;
         s.car.quaternion = {
           x: 0,
-          y: Math.sin(-0.029),
+          y: Math.sin(0.029),
           z: 0,
           w: Math.cos(-0.029),
         };
@@ -61,7 +61,7 @@ try {
       document
         .querySelector("#stream")
         .dataset.keys.split(";")
-        .includes("0,-16"),
+        .includes("-1,-16"),
     null,
     { timeout: 25000 },
   );

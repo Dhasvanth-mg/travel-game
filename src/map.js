@@ -1,6 +1,7 @@
+import { atlas } from "./atlas.js";
 import { closest, network } from "./routes.js";
 
-export function roadMap(stream, message) {
+export function roadMap(stream) {
   const panel = document.getElementById("map");
   const canvas = document.getElementById("plan");
   const ctx = canvas.getContext("2d");
@@ -15,13 +16,14 @@ export function roadMap(stream, message) {
     outlines = [],
     path,
     transform,
-    mode = 0,
     onFoot = false;
   const state = { waypoint: null };
+  const full = atlas(([x, z]) => {
+    const near = closest([x, z], roads);
+    state.waypoint = near && near.gap < 10 ? near.position : [x, z];
+  }, clear);
   function cycle() {
-    mode = (mode + 1) % 3;
-    panel.hidden = mode === 2;
-    panel.classList.toggle("expanded", mode === 1);
+    panel.hidden = !panel.hidden;
   }
   function clear() {
     state.waypoint = null;
@@ -31,21 +33,6 @@ export function roadMap(stream, message) {
   canvas.oncontextmenu = (e) => {
     e.preventDefault();
     clear();
-  };
-  canvas.onclick = (e) => {
-    if (!transform) return;
-    const rect = canvas.getBoundingClientRect();
-    const p = transform
-      .inverse()
-      .transformPoint(
-        new DOMPoint(
-          ((e.clientX - rect.left) * width) / rect.width,
-          ((e.clientY - rect.top) * height) / rect.height,
-        ),
-      );
-    const near = closest([p.x, p.y], roads);
-    state.waypoint = near && near.gap < 10 ? near.position : [p.x, p.y];
-    message("Waypoint set");
   };
   function dot([x, z], color, symbol) {
     const p = transform.transformPoint(new DOMPoint(x, z));
@@ -92,6 +79,34 @@ export function roadMap(stream, message) {
       nearest && nearest.gap <= 9
         ? nearest.segment[2] || "Local road"
         : "Off road";
+    const target = state.waypoint;
+    const route = target
+      ? (path ??= network(roads, onFoot))(here, target)
+      : null;
+    readout.hidden = !target;
+    if (target) {
+      const direct = Math.hypot(target[0] - focus.x, target[1] - focus.z);
+      readout.textContent =
+        (direct < 6
+          ? "Arrived"
+          : (route ? "Road " : "Direct ") +
+            Math.round(route?.length ?? direct) +
+            " m") + "   ×";
+      readout.dataset.type = route ? "road" : "direct";
+    }
+    if (full.active)
+      return full.draw({
+        revision,
+        here,
+        yaw,
+        bearing,
+        parked,
+        roads,
+        outlines,
+        target,
+        route,
+        readout: readout.textContent,
+      });
     if (panel.hidden) return;
     ctx.resetTransform();
     ctx.fillStyle = "#203630";
@@ -137,12 +152,7 @@ export function roadMap(stream, message) {
     ctx.strokeStyle = "#b1bfb5";
     ctx.lineWidth = 8;
     ctx.stroke();
-    const target = state.waypoint;
-    readout.hidden = !target;
     if (target) {
-      path ??= network(roads, onFoot);
-      const route = path(here, target);
-      const direct = Math.hypot(target[0] - focus.x, target[1] - focus.z);
       ctx.beginPath();
       if (route) line(route.points);
       else {
@@ -153,13 +163,6 @@ export function roadMap(stream, message) {
       ctx.strokeStyle = "#ffae48";
       ctx.stroke();
       ctx.setLineDash([]);
-      readout.textContent =
-        (direct < 6
-          ? "Arrived"
-          : (route ? "Road " : "Direct ") +
-            Math.round(route?.length ?? direct) +
-            " m") + "   ×";
-      readout.dataset.type = route ? "road" : "direct";
     }
     ctx.resetTransform();
     ctx.textAlign = "center";
@@ -205,5 +208,5 @@ export function roadMap(stream, message) {
     ctx.fillRect(width - 74 - scale * 25, height - 13, scale * 50, 4);
     canvas.dataset.parking = !!parked;
   }
-  return { draw, state, cycle, clear };
+  return { draw, state, cycle, clear, full };
 }

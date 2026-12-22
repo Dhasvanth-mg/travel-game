@@ -28,19 +28,46 @@ try {
   const press = (k) => p.keyboard.press(k);
   await shot("chase");
   assert.equal(await p.locator("#street").innerText(), "West College Avenue");
-  await press("n");
-  const bounds = await p.locator("#plan").boundingBox();
-  await p.mouse.click(
-    bounds.x + bounds.width * 0.74,
-    bounds.y + bounds.height * 0.14,
+  await p.locator("#plan").click();
+  const sheet = p.locator("#sheet[data-scale]");
+  await sheet.waitFor();
+  const start = Number(await sheet.getAttribute("data-scale"));
+  const coords = await p.locator("#mapCoords").innerText();
+  await p.mouse.move(640, 350);
+  await p.mouse.down();
+  await p.mouse.move(740, 395, { steps: 4 });
+  await p.mouse.up();
+  await p.waitForFunction(
+    (c) => document.querySelector("#mapCoords").textContent !== c,
+    coords,
   );
+  assert(await p.locator("#destination").isHidden());
+  await p.mouse.wheel(0, -240);
+  await p.waitForFunction(
+    (s) => Number(document.querySelector("#sheet").dataset.scale) > s,
+    start,
+  );
+  await p.locator("#locate").click();
+  await p.waitForFunction(
+    (c) => document.querySelector("#mapCoords").textContent === c,
+    coords,
+  );
+  await p.mouse.click(683 - 9 * start, 384 + 115 * start);
+  await p.waitForSelector("#destination:not([hidden])");
+  await shot("map");
+  await press("Escape");
+  assert(await p.locator("#atlas").isHidden());
+  await press("m");
+  await p.locator("#back").click();
+  await p.locator("#openMap").click();
+  await press("m");
   await shot("route");
   assert.equal(await p.locator("#remaining").getAttribute("data-type"), "road");
   await press("k");
   const waypoint = await p.evaluate(
     () => JSON.parse(localStorage.district1).waypoint,
   );
-  assert(waypoint[0] > 60 && waypoint[1] < -70);
+  assert(waypoint[0] < -60 && waypoint[1] < -70);
   await press("x");
   assert(await p.locator("#remaining").isHidden());
   await press("l");

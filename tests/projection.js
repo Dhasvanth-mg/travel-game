@@ -16,5 +16,12 @@ const roadBearing =
   ((Math.atan2(-270.75 + 183.73, 68.44 - 152.5) * 180) / Math.PI + 360) % 360;
 assert(Math.abs(navigation(0, 0, 0).bearing - roadBearing) < 0.1);
 assert(Math.abs(unwrap(0.1, 16383.9, 16384) - 16384.1) < 1e-9);
+// The right side of a car facing southwest must point northwest.
+const [west, north] = coords(100, 0);
+const [originLon, originLat] = coords(0, 0);
+assert(west < originLon && north > originLat);
+assert(
+  Math.abs(navigation(0, 0, -Math.PI / 2).bearing - (roadBearing + 90)) < 0.1,
+);
 const [x, z] = project(-74, 40.71);
 assert(Math.hypot(x, z) > 325000 && Math.hypot(x, z) < 330000);

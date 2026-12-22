@@ -28,7 +28,7 @@ async function visit(online, empty = false) {
       await p.keyboard.press("k");
       await p.evaluate(() => {
         const s = JSON.parse(localStorage.district1);
-        s.car.position = { x: 81, y: 1, z: -1220 };
+        s.car.position = { x: -81, y: 1, z: -1220 };
         s.car.clearance = 0.85;
         localStorage.district1 = JSON.stringify(s);
       });
@@ -40,7 +40,7 @@ async function visit(online, empty = false) {
       document
         .querySelector("#stream")
         .dataset.keys.split(";")
-        .includes("0,-13"),
+        .includes("-1,-13"),
     );
     await ready();
     const stats = await p
