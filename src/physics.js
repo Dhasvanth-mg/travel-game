@@ -25,7 +25,7 @@ export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
   world.addBody(b);
   return b;
 }
-export const car = box(0, 1, 0, 1.84, 0.78, 4.2, 0, 1200);
+export const car = box(1.8, 1, 0, 1.84, 0.78, 4.2, 0, 1200);
 car.collisionFilterGroup = 2;
 car.linearDamping = 0.09;
 export const rig = new C.RaycastVehicle({

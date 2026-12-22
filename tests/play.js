@@ -36,7 +36,7 @@ try {
   await run(4);
   assert.match(
     await p.locator("#gps").innerText(),
-    /40\.79411, -77\.86204 \/ 226/,
+    /40\.79410, -77\.86202 \/ 226/,
   );
   await press("g");
   assert(await p.locator("#gps").isHidden());

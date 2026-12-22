@@ -40,7 +40,13 @@ export function clipRoad(road, x, z, size) {
     end = Math.min(end, Math.max(p, q));
     if (start >= end) return null;
   }
-  return [along(road, start), along(road, end), name, level ?? 0];
+  return [
+    along(road, start),
+    along(road, end),
+    name,
+    level ?? 0,
+    ...road.slice(4),
+  ];
 }
 function crossing([a, b], [c, d]) {
   const ux = b[0] - a[0],
@@ -56,7 +62,7 @@ function crossing([a, b], [c, d]) {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [t, u] : null;
 }
 
-export function network(roads) {
+export function network(roads, walking = false) {
   const cuts = roads.map(() => [0, 1]);
   for (let i = 0; i < roads.length; i++) {
     for (let j = 0; j < i; j++) {
@@ -84,18 +90,21 @@ export function network(roads) {
       if (a === b || a.links.has(b)) continue;
       const length = distance(a.p, b.p);
       a.links.set(b, length);
-      b.links.set(a, length);
+      if (walking || !road[4]?.oneway) b.links.set(a, length);
       edges.push([a.p, b.p, road[2], road[3], a, b]);
     }
   }
-  // The rendered network lacks turn restrictions. Use undirected paths for game guidance.
+  // Enter and leave a partial edge only in a permitted direction.
   return function path(start, finish) {
     const src = closest(start, edges),
       end = closest(finish, edges);
     if (!src || src.gap > 12 || end.gap > 12) return null;
     const first = src.position,
       last = end.position;
-    if (src.segment === end.segment)
+    if (
+      src.segment === end.segment &&
+      (src.t <= end.t || src.segment[5].links.has(src.segment[4]))
+    )
       return { points: [first, last], length: distance(first, last) };
     const pending = new Set(),
       dist = new Map(),
@@ -106,7 +115,10 @@ export function network(roads) {
       pending.add(node);
       prev.set(node, parent);
     }
-    for (const n of src.segment.slice(4)) relax(n, distance(n.p, first), null);
+    const [a, b] = src.segment.slice(4),
+      [c, d] = end.segment.slice(4);
+    if (src.t === 0 || b.links.has(a)) relax(a, distance(a.p, first), null);
+    relax(b, distance(b.p, first), null);
     let best = Infinity,
       tail;
     while (pending.size) {
@@ -116,7 +128,7 @@ export function network(roads) {
       pending.delete(next);
       const cost = dist.get(next);
       if (cost >= best) break;
-      if (next === end.segment[4] || next === end.segment[5]) {
+      if (next === c || (next === d && (end.t === 1 || d.links.has(c)))) {
         const total = cost + distance(next.p, last);
         if (total < best) {
           best = total;

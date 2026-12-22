@@ -15,7 +15,8 @@ export function roadMap(stream, message) {
     outlines = [],
     path,
     transform,
-    mode = 0;
+    mode = 0,
+    onFoot = false;
   const state = { waypoint: null };
   function cycle() {
     mode = (mode + 1) % 3;
@@ -48,8 +49,17 @@ export function roadMap(stream, message) {
   };
   function dot([x, z], color, symbol) {
     const p = transform.transformPoint(new DOMPoint(x, z));
-    const u = Math.max(28, Math.min(width - 28, p.x)),
-      v = Math.max(28, Math.min(height - 28, p.y));
+    const dx = p.x - width / 2,
+      dy = p.y - height / 2;
+    const edge = Math.min(
+      (width / 2 - 28) / Math.max(0.01, Math.abs(dx)),
+      (height / 2 - 28) / Math.max(0.01, Math.abs(dy)),
+    );
+    const offset = symbol
+      ? Math.max(1, 52 / Math.max(0.01, Math.hypot(dx, dy)))
+      : 1;
+    const u = width / 2 + dx * Math.min(offset, edge),
+      v = height / 2 + dy * Math.min(offset, edge);
     ctx.fillStyle = "#102027";
     ctx.beginPath();
     ctx.arc(u, v, 24, 0, 2 * Math.PI);
@@ -65,6 +75,10 @@ export function roadMap(stream, message) {
     }
   }
   function draw(focus, yaw, parked, bearing) {
+    if (onFoot !== !!parked) {
+      onFoot = !!parked;
+      path = null;
+    }
     if (revision !== stream.revision()) {
       revision = stream.revision();
       const tiles = stream.maps();
@@ -126,7 +140,7 @@ export function roadMap(stream, message) {
     const target = state.waypoint;
     readout.hidden = !target;
     if (target) {
-      path ??= network(roads);
+      path ??= network(roads, onFoot);
       const route = path(here, target);
       const direct = Math.hypot(target[0] - focus.x, target[1] - focus.z);
       ctx.beginPath();

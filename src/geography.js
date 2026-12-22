@@ -89,10 +89,16 @@ async function read(i, j, online) {
         if (name === "transportation") {
           for (let k = 1; k < pts.length; k++)
             roads.push([
-              pts[k - 1],
-              pts[k],
+              ...(Number(props.oneway) === -1
+                ? [pts[k], pts[k - 1]]
+                : [pts[k - 1], pts[k]]),
               props.name ?? names.get(Math.floor(feature.id / 10)),
               Number(props.layer) || 0,
+              {
+                kind: props.class,
+                lanes: Number(props.lanes) || null,
+                oneway: Math.abs(Number(props.oneway)) === 1,
+              },
             ]);
         } else if (pts.length >= 4) {
           const xs = pts.map((p) => p[0]),

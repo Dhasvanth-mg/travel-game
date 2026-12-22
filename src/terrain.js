@@ -64,36 +64,85 @@ export function ground(x, z, sample = elevation) {
   }
   return mesh;
 }
+const nominalWidth = {
+  service: 4.4,
+  living_street: 5.4,
+  minor: 6.4,
+  residential: 6.4,
+  unclassified: 6.4,
+  tertiary: 7.4,
+  secondary: 8.4,
+  primary: 9.4,
+  motorway: 11,
+  trunk: 11,
+};
+export function roadWidth(profile = {}) {
+  return profile.lanes
+    ? Math.min(17, Math.max(4.4, profile.lanes * 3.2 + 1))
+    : (nominalWidth[profile.kind] ?? 7.4);
+}
 export function pavement(segments, left, top) {
   const canvas = new OffscreenCanvas(512, 512);
   const ctx = canvas.getContext("2d");
   ctx.scale(512 / size, 512 / size);
-
   ctx.fillStyle = "#809f58";
   ctx.fillRect(0, 0, size, size);
-  for (const [width, color, offset] of [
-    [16, "#797969", 0],
-    [15.8, "#c9c5b8", 0],
-    [12.5, "#e4ded2", 0],
-    [12.2, "#313940", 0],
-    [12, "#41464b", 0],
-    [0.17, "#ffc54b", -0.19],
-    [0.17, "#ffc54b", 0.19],
-    [0.2, "#ece6d2", 5.4],
-    [0.2, "#ece6d2", -5.4],
+  const paths = new Map();
+  for (const [[x, z], [u, v], , , profile] of segments) {
+    if (
+      Math.max(x, u) < left - 11 ||
+      Math.min(x, u) > left + size + 11 ||
+      Math.max(z, v) < top - 11 ||
+      Math.min(z, v) > top + size + 11
+    )
+      continue;
+    const width = roadWidth(profile);
+    const key = width;
+    if (!paths.has(key)) paths.set(key, { width, path: new Path2D() });
+    const { path } = paths.get(key);
+    path.moveTo(x - left, z - top);
+    path.lineTo(u - left, v - top);
+  }
+  // Finish the entire curb pass before filling any road intersections.
+  ctx.lineCap = "round";
+  for (const [extra, color] of [
+    [4, "#797969"],
+    [3.8, "#c9c5b8"],
+    [0.46, "#e4ded2"],
+    [0.2, "#313940"],
+    [0, "#41464b"],
   ]) {
-    ctx.lineWidth = width;
-    ctx.lineCap = "round";
     ctx.strokeStyle = color;
-    ctx.beginPath();
-    for (const [[x, z], [u, v]] of segments) {
-      const angle = Math.atan2(u - x, v - z);
+    for (const { width, path } of paths.values()) {
+      ctx.lineWidth = width + extra;
+      ctx.stroke(path);
+    }
+  }
+  ctx.lineCap = "butt";
+  for (const [[x, z], [u, v], , , profile] of segments) {
+    const width = roadWidth(profile);
+    if (width < 6) continue;
+    const angle = Math.atan2(u - x, v - z);
+    const line = (offset, color, dashed = false) => {
       const dx = offset * Math.cos(angle),
         dz = -offset * Math.sin(angle);
+      ctx.lineWidth = 0.18;
+      ctx.setLineDash(dashed ? [3, 5] : []);
+      ctx.strokeStyle = color;
+      ctx.beginPath();
       ctx.moveTo(x - left + dx, z - top + dz);
       ctx.lineTo(u - left + dx, v - top + dz);
+      ctx.stroke();
+    };
+    if (profile?.oneway) {
+      const lanes = Math.min(5, profile.lanes ?? 2);
+      for (let i = 1; i < lanes; i++)
+        line(width * (i / lanes - 0.5), "#faf8e7", true);
+    } else {
+      line(-0.17, "#f4b642");
+      line(0.17, "#f4b642");
     }
-    ctx.stroke();
+    for (const sign of [-1, 1]) line(sign * (width / 2 - 0.36), "#dadbd2");
   }
   return canvas.transferToImageBitmap();
 }

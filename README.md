@@ -4,13 +4,23 @@ Open dist/index.html in Chrome. For a fresh checkout install Node 22, run npm ci
 
 Press G for simulated WGS84 latitude, longitude and heading in degrees clockwise from true north. Drive with WASD, brake with Space and exit with E when stopped. At spawn exit and hold A to enter the pavilion, then drag to look. E near the car returns to driving. R resets the scene. T toggles daylight and dusk. F toggles fog and lower traction. K saves and L restores in the same browser profile and file location. Choose one or more local audio files for a looping playlist. M pauses or resumes. Reselect files after reopening.
 
+## Views and navigation
+
+C cycles through chase, hood and driver views. Drag to look around and use the wheel to zoom in chase view. The cockpit displays speed, gear and estimated RPM, with a live rear camera. H hides the driving HUD. Escape pauses the simulation and opens the controls, audio and world data menu.
+
+The map follows your heading. Click it to set a waypoint. N enlarges, hides or restores the map. Clear the waypoint with X or a right-click. The P marker points to your parked vehicle while walking. K saves the waypoint and camera along with the drive.
+
+A solid line follows the shortest connected road path in the loaded tiles. A dashed line indicates direct distance when there is no nearby connected path. Driving paths respect available one-way tags. The map does not model all turn restrictions, access rules, bridges or sidewalk networks. Use it for in-game guidance only.
+
+Run npm run test:views to check the controls and write camera screenshots into dist.
+
 ## Region pipeline
 
 The small derived fixture uses OpenStreetMap ways from https://api.openstreetmap.org/api/0.6/map?bbox=-77.864,40.790,-77.855,40.796 saved locally as region.osm. Run python tools/import.py then rebuild to refresh. See THIRD_PARTY_LICENSES.md. Road segments are filtered by class and extent. Footprints omit relation holes. Local metre offsets use approximate longitude and latitude scale factors around the fixture origin. The renderer rotates these to align West College Avenue with negative Z. The pavilion and spawn depend on that alignment. Inspect clearance after data changes.
 
 ## Scope
 
-The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district has 10 m terrain sampling, approximate widths, approximate heights and simplified facades. There is no global elevation dataset, clutch or differential model, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
+The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district uses 10 m terrain sampling. Lane counts and road classes inform estimated pavement widths. Mapped floor counts use 3.2 m per floor where available. Facades, tree shapes and extra street plantings are generated. The bundled extract includes 378 tree locations and 134 lamp locations. There is no bundled global elevation dataset, clutch or differential model, damage or traffic yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
 
 See docs/ARCHITECTURE.md and docs/spec.md for decisions and the full roadmap. Keep regional caches outside Git, document new data rights and run the offline tests before contributing.
 

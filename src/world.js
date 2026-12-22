@@ -12,7 +12,11 @@ const local = ([x, z]) => [
   (x + 214) * 0.719 - (z + 123) * 0.695,
 ];
 
-const roads = data.roads.map(([a, b, name]) => [local(a), local(b), name]);
+const roads = data.roads.map(([a, b, ...info]) => [
+  local(a),
+  local(b),
+  ...info,
+]);
 const lots = new Map();
 const center = (values) => (Math.max(...values) + Math.min(...values)) / 2;
 export const keyAt = (x, z) =>

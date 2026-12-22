@@ -36,7 +36,18 @@ for way in root.findall("way"):
     if props.get("highway") in "primary secondary tertiary residential unclassified trunk".split():
         for a, b in zip(points, points[1:]):
             if max(abs(v) for p in [a, b] for v in p) < 400:
-                roads.append([a, b, props.get("name", "")])
+                lanes = props.get("lanes", "")
+                direction = props.get("oneway")
+                if direction == "-1":
+                    a, b = b, a
+                profile = {
+                    "kind": props["highway"],
+                    "oneway": direction in ("yes", "1", "true", "-1"),
+                    "lanes": int(lanes) if lanes.isdecimal() else None,
+                }
+                level = props.get("layer", "0")
+                roads.append([a, b, props.get("name", ""),
+                              int(level) if level.lstrip("-").isdecimal() else 0, profile])
 
 print(len(roads), "segments,", len(blocks), "buildings,", sum(map(bool, floors)),
       "known floor counts,", len(trees), "trees,", len(lamps), "lamps")
