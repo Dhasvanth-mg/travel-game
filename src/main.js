@@ -1,3 +1,4 @@
+import { cockpit } from "./cockpit.js";
 import { vehicle } from "./vehicle.js";
 import { cameraRig, modes } from "./camera.js";
 import { daylight } from "./light.js";
@@ -26,7 +27,8 @@ const terrainRoot = new T.Group(),
 scene.add(terrainRoot);
 const stream = district(terrainRoot);
 stream(car.position);
-const { body, wheels, lights } = vehicle();
+const { body, windows, wheels, lights } = vehicle();
+const dashboard = cockpit(body);
 scene.add(body, ...wheels);
 let keys = {},
   walking = false,
@@ -64,7 +66,41 @@ audio.onended = () => {
   index = (index + 1) % tracks.length;
   play();
 };
-const message = (t) => (el("msg").textContent = t);
+let timer;
+const message = (text) => {
+  el("msg").textContent = text;
+  el("msg").hidden = false;
+  el("help").hidden = true;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    el("msg").hidden = true;
+    el("help").hidden = false;
+  }, 1900);
+};
+const menu = el("menu");
+el("pause").onclick = () => {
+  keys = {};
+  menu.showModal();
+};
+el("continue").onclick = () => menu.close();
+menu.onclose = () => {
+  el("pause").blur();
+  keys = {};
+};
+function toggleAudio() {
+  if (!tracks.length) return;
+  if (audio.paused) audio.play().catch(() => message("Playback unavailable"));
+  else audio.pause();
+}
+el("play").onclick = toggleAudio;
+audio.onplay = () => {
+  el("play").hidden = false;
+  el("play").textContent = "Pause music";
+};
+audio.onpause = () => {
+  el("play").textContent = "Play music";
+};
+
 function mode(on) {
   if (on !== walking) {
     if (on) world.addBody(foot);
@@ -112,6 +148,14 @@ const initial = snapshot();
 const share = sharedSession(el("resume"), restore, message);
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
+  if (menu.open) return;
+  if (k === "escape") {
+    e.preventDefault();
+    if (!e.repeat) el("pause").click();
+    return;
+  }
+  if (k === " " && e.target.tagName === "BUTTON") e.target.blur();
+  if (k === " ") e.preventDefault();
   keys[k] = true;
   if (e.repeat) return;
   if (k === "c" && !walking) {
@@ -134,10 +178,8 @@ onkeydown = (e) => {
       message("On foot · Drag to look");
     } else message("Stop before exiting");
   }
-  if (k === "m" && tracks.length) {
-    if (audio.paused) audio.play();
-    else audio.pause();
-  }
+  if (k === "h") el("hud").hidden = !el("hud").hidden;
+  if (k === "m") toggleAudio();
   if (k === "g") el("gps").hidden = !el("gps").hidden;
   if (k === "f") fog = !fog;
   if (k === "t") dusk = !dusk;
@@ -179,6 +221,7 @@ let last = performance.now(),
 let nextFix = 0;
 function frame(t) {
   if (
+    menu.open ||
     !stream(
       walking ? foot.position : car.position,
       walking ? car.position : null,
@@ -230,14 +273,19 @@ function frame(t) {
   } else placeCamera(body, origin, yaw);
   lights(drive.braking, drive.gear < 0);
   lighting.follow(camera, walking ? camera.position : body.position);
-  el("speed").textContent = walking
-    ? "On foot"
-    : Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6) +
-      " km/h / " +
-      (drive.gear < 0 ? "R" : "D" + drive.gear) +
-      " / " +
-      Math.round(drive.rpm) +
-      " rpm";
+  const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
+  const inside = !walking && view.mode === 2;
+  windows.visible = !inside;
+  dashboard.cabin.visible = inside;
+  if (inside) dashboard.update(speed, drive, t, renderer, scene);
+  el("instruments").hidden = walking || inside;
+  el("speed").textContent = speed;
+  el("gear").textContent = drive.gear < 0 ? "R" : "D" + drive.gear;
+  el("rpm").textContent = Math.round(drive.rpm) + " rpm";
+  el("braking").hidden = !drive.braking;
+  el("tach").firstElementChild.style.transform =
+    "scaleX(" + Math.min(1, drive.rpm / 6500) + ")";
+  el("help").style.display = walking || inside || speed > 3 ? "none" : "";
   if (!el("gps").hidden && t >= nextFix) {
     const heading = walking
       ? yaw

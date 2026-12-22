@@ -139,7 +139,7 @@ function plate() {
 export function vehicle() {
   const { box, beam, add, panel, finish } = assembly();
   // Cross sections of the lower shell, measured from the chassis center.
-  box(paint, 0, 0.128, 0, 1.85, 0.314, 4.12, 0.105);
+
   box(paint, 0, -0.165, 0.02, 1.79, 0.29, 1.85, 0.055);
   box(trim, 0, -0.334, 0, 1.83, 0.096, 1.94, 0.03);
   box(trim, 0, -0.145, 0, 1.39, 0.275, 3.87, 0.04);
@@ -279,6 +279,7 @@ export function vehicle() {
   const body = finish();
   body.add(plate());
   const panes = assembly();
+  panes.box(paint, 0, 0.128, 0, 1.85, 0.314, 4.12, 0.105);
   panes.panel(
     glass,
     [-0.821, 0.334, -0.97],

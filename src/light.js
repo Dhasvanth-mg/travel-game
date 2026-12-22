@@ -24,7 +24,7 @@ export function daylight(scene, renderer) {
     light: { value: direction },
   };
   const dome = new T.Mesh(
-    new T.SphereGeometry(820, 32, 20),
+    new T.SphereGeometry(206, 32, 20),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,

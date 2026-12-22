@@ -1,141 +1,443 @@
-<!doctype html><meta charset="utf-8" /><title>
-  Travel Game | State College
-</title>
-<style>
-  body {
-    margin: 0;
-    background: #14232a;
-    color: white;
-    font: 14px system-ui;
-    overflow: hidden;
-  }
-  canvas {
-    display: block;
-  }
-  header,
-  footer,
-  aside {
-    position: absolute;
-    background: #0c1b22e8;
-    padding: 14px 20px;
-    border-radius: 9px;
-    left: 24px;
-  }
-  header {
-    top: 24px;
-    border-left: 4px solid #ffae51;
-  }
-  b {
-    font-size: 21px;
-  }
-  small {
-    color: #ffbf77;
-    letter-spacing: 2px;
-  }
-  footer {
-    bottom: 24px;
-    line-height: 1.9;
-  }
-  aside {
-    right: 24px;
-    left: auto;
-    bottom: 24px;
-    text-align: right;
-  }
-  input {
-    width: 190px;
-  }
-  a {
-    color: #cee0df;
-  }
-  .storage {
-    font-size: 12px;
-    color: #cee0df;
-    margin: 6px 0;
-  }
-  #resume,
-  #clear {
-    font: inherit;
-    color: #ffbf77;
-    background: none;
-    border: none;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-  #clear:disabled {
-    display: none;
-  }
-  #msg {
-    color: #ffc483;
-  }
-  @media (max-width: 1160px) {
-    aside {
-      bottom: auto;
-      top: 24px;
-      font-size: 12px;
-      max-width: 310px;
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Travel Game | State College</title>
+  <style>
+    * {
+      box-sizing: border-box;
     }
-    footer {
-      font-size: 12px;
-      right: 24px;
+    :root {
+      --ink: #111e25;
+      --panel: rgba(13, 26, 32, 0.94);
+      --amber: #ffb362;
+      --muted: #c2d3d6;
+      --pad: clamp(12px, 2vw, 28px);
     }
-  }
-  @media (max-width: 660px) {
-    aside {
-      top: auto;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      max-width: none;
-      padding: 4px;
-      font-size: 10px;
+    body {
+      margin: 0;
+      color: #fff;
+      background: var(--ink);
+      font:
+        14px/1.45 "Segoe UI",
+        sans-serif;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
     }
-    footer {
-      display: none;
+    [hidden] {
+      display: none !important;
+    }
+    canvas {
+      display: block;
+    }
+    body > canvas {
+      touch-action: none;
+    }
+    a {
+      color: inherit;
+      text-underline-offset: 3px;
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      border: 0;
+      cursor: pointer;
+      background: none;
+      padding: 0;
+    }
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 3px;
+    }
+    header,
+    #controls,
+    #instruments,
+    #help,
+    #msg,
+    #credits {
+      position: absolute;
+      z-index: 1;
+    }
+    header,
+    #controls,
+    #instruments,
+    #msg,
+    #help {
+      background: var(--panel);
+      border-radius: 6px;
     }
     header {
-      left: 8px;
-      top: 8px;
-      padding: 8px;
+      top: var(--pad);
+      left: var(--pad);
+      padding: 12px 16px;
+      max-width: min(415px, 57vw);
+    }
+    #street {
+      font-size: 19px;
+      font-weight: 650;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    header small,
+    #status,
+    #stream,
+    #gps {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    #gps {
+      color: var(--amber);
+    }
+    #controls {
+      right: var(--pad);
+      top: var(--pad);
+      display: flex;
+      align-items: center;
+      padding: 9px 14px;
+      gap: 18px;
+    }
+    #pause {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    #pause:before {
+      content: "";
+      border-inline: 3px solid var(--amber);
+      width: 3px;
+      height: 14px;
+    }
+    #resume,
+    #clear {
+      color: var(--amber);
+    }
+    #instruments {
+      bottom: var(--pad);
+      right: var(--pad);
+      width: 218px;
+      padding: 10px 16px 14px;
+    }
+    #numbers {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+    }
+    #speed {
+      font-weight: 650;
+      font-size: 50px;
+      line-height: 1.14;
+    }
+    #gear {
+      margin-left: auto;
+      color: var(--amber);
+      font-weight: 650;
+      font-size: 26px;
+    }
+    #tach {
+      height: 6px;
+      margin: 9px 0;
+      background: #42535b;
+      overflow: hidden;
+    }
+    #tach i {
+      display: block;
+      height: 100%;
+      background: var(--amber);
+      transform-origin: left;
+    }
+    #rpm {
+      color: var(--muted);
+    }
+    #braking {
+      float: right;
+      color: #ffa68b;
+      font-weight: 600;
+    }
+    #msg,
+    #help {
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: var(--pad);
+      padding: 8px 14px;
+      pointer-events: none;
+      text-align: center;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    #msg {
+      color: #ffc888;
+    }
+    #credits {
+      bottom: 2px;
+      left: var(--pad);
       font-size: 11px;
+      text-shadow: 0 1px 3px black;
+      background: #0b171cb8;
+      padding: 1px 5px;
+      border-radius: 2px;
+      text-decoration: none;
     }
-    b {
-      font-size: 14px;
+    kbd {
+      font:
+        600 12px "Segoe UI",
+        sans-serif;
+      border: 1px solid #57717d;
+      border-radius: 4px;
+      padding: 1px 6px;
+      color: white;
     }
-  }
-</style>
-<header>
-  <small>PA &nbsp; / &nbsp; STATE COLLEGE</small><br /><b id="speed"></b>
-  <div id="status"></div>
-  <div id="gps" hidden></div>
-  <div id="stream">Generating district...</div>
-  <button id="resume" hidden>Resume last drive</button>
-</header>
-<footer>
-  G &nbsp; GPS &nbsp; &middot; &nbsp; W S &nbsp; Move &nbsp; · &nbsp; A D &nbsp;
-  Steer / strafe &nbsp; · &nbsp; Space &nbsp; Brake &nbsp; · &nbsp; E &nbsp;
-  Enter / exit<br />
-  C Camera / Drag to look / Wheel zoom &nbsp; · &nbsp; R &nbsp; Respawn &nbsp; ·
-  &nbsp; T &nbsp; Time &nbsp; · &nbsp; F &nbsp; Fog &nbsp; · &nbsp; K / L &nbsp;
-  Save / load
-  <div id="msg">
-    West College Ave · Walk left from spawn to the orange doorway
+    #help kbd:not(:first-child) {
+      margin-left: 12px;
+    }
+    dialog {
+      background: var(--ink);
+      border: 1px solid #435760;
+      border-radius: 9px;
+      padding: 24px 28px;
+      color: white;
+      width: min(600px, 94vw);
+      max-height: 92vh;
+      overflow: auto;
+    }
+    dialog::backdrop {
+      background: #09141899;
+    }
+    dialog h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+    dialog h2 {
+      font-size: 16px;
+      margin: 0 0 12px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    section {
+      border-top: 1px solid #384a51;
+      margin-top: 18px;
+      padding-top: 15px;
+    }
+    #continue,
+    button.action,
+    input::file-selector-button {
+      background: #30434c;
+      padding: 7px 14px;
+      border: 0;
+      color: #fff;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    #continue {
+      background: var(--amber);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    #bindings {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px 22px;
+      color: var(--muted);
+    }
+    #bindings div {
+      display: flex;
+      justify-content: space-between;
+    }
+    dialog p {
+      color: var(--muted);
+      margin: 10px 0 0;
+      overflow-wrap: anywhere;
+    }
+    input {
+      max-width: 100%;
+    }
+    button:hover,
+    a:hover {
+      text-decoration: underline;
+    }
+    @media (max-width: 920px), (max-height: 575px) {
+      #help {
+        display: none;
+      }
+      header {
+        padding: 8px 12px;
+      }
+      header small,
+      #status,
+      #stream,
+      #gps {
+        font-size: 11px;
+      }
+      #instruments {
+        width: 154px;
+        padding: 7px 11px 9px;
+        bottom: 24px;
+        font-size: 12px;
+      }
+      #speed {
+        font-size: 32px;
+      }
+      #gear {
+        font-size: 18px;
+      }
+      #tach {
+        margin: 4px 0;
+      }
+      #msg {
+        bottom: 27px;
+        max-width: 38vw;
+        white-space: normal;
+        font-size: 12px;
+      }
+      #controls {
+        gap: 10px;
+        padding: 7px 10px;
+        font-size: 12px;
+      }
+      #credits {
+        font-size: 9px;
+      }
+      #street {
+        font-size: 16px;
+      }
+    }
+    @media (max-width: 640px) {
+      #controls {
+        flex-direction: column-reverse;
+        align-items: end;
+        gap: 4px;
+      }
+      #resume {
+        max-width: 110px;
+      }
+      #bindings {
+        grid-template-columns: 1fr;
+      }
+      #instruments {
+        width: 112px;
+      }
+      #numbers {
+        gap: 3px;
+      }
+      #speed {
+        font-size: 25px;
+      }
+      #gear {
+        font-size: 15px;
+      }
+      #braking {
+        font-size: 11px;
+      }
+      #msg {
+        bottom: 110px;
+        max-width: 80vw;
+      }
+      #credits {
+        max-width: 95vw;
+      }
+      #status {
+        display: none;
+      }
+
+    }
+  </style>
+  <div id="hud">
+    <header>
+      <div id="street">State College</div>
+      <small></small>
+      <div id="status"></div>
+      <div id="gps" hidden></div>
+      <div id="stream">Generating district...</div>
+    </header>
+    <div id="controls">
+      <button id="resume" hidden>Resume last drive</button>
+      <button id="pause">Menu <kbd>Esc</kbd></button>
+    </div>
+    <div id="instruments">
+      <div id="numbers">
+        <span id="speed">0</span> km/h <span id="gear">D1</span>
+      </div>
+      <div id="tach"><i></i></div>
+      <span id="rpm"></span><span id="braking" hidden>Brake</span>
+    </div>
+    <div id="help">
+      <kbd>WASD</kbd> Drive <kbd>C</kbd> Camera <kbd>E</kbd> Exit
+    </div>
+    <div id="msg" role="status" hidden></div>
   </div>
-</footer>
-<aside>
-  <a href="live.html">Live streets (online)</a> &nbsp; / &nbsp;
-  <a href="index.html">Offline</a><br />
-  <div class="storage">
-    Offline maps &nbsp; <span id="usage">Checking storage...</span>
-    <button id="clear" disabled>Clear</button>
-  </div>
-  M &nbsp; Radio &nbsp;
-  <input type="file" accept="audio/*" multiple id="tracks" /><br /><span
-    id="radio"
-    >Choose local tracks</span
-  ><br /><a href="THIRD_PARTY_LICENSES.md"
-    >OpenFreeMap &middot; &copy; OpenMapTiles &middot; &copy; OpenStreetMap
-    contributors &middot; Mapzen</a
+  <a id="credits" href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
+    >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen</a
   >
-</aside>
-<script src="game.js"></script>
+  <dialog id="menu" aria-labelledby="paused">
+    <div class="row">
+      <h1 id="paused">Paused</h1>
+      <button id="continue">Continue</button>
+    </div>
+    <section>
+      <h2>Controls</h2>
+      <div id="bindings">
+        <div>Drive or walk <kbd>W A S D</kbd></div>
+        <div>Brake <kbd>Space</kbd></div>
+        <div>Enter or exit <kbd>E</kbd></div>
+        <div>Respawn <kbd>R</kbd></div>
+        <div>Camera <kbd>C</kbd></div>
+        <div>Look around <kbd>Drag</kbd></div>
+        <div>Chase zoom <kbd>Wheel</kbd></div>
+        <div>Show GPS <kbd>G</kbd></div>
+        <div>Time of day <kbd>T</kbd></div>
+        <div>Fog <kbd>F</kbd></div>
+        <div>Save or load <kbd>K / L</kbd></div>
+        <div>Toggle HUD <kbd>H</kbd></div>
+      </div>
+      <p>
+        At spawn, exit and walk left to enter the pavilion through the orange
+        doorway.
+      </p>
+    </section>
+    <section>
+      <div class="row">
+        <h2>Offline radio</h2>
+        <button class="action" id="play" hidden>Play</button>
+      </div>
+      <input
+        id="tracks"
+        type="file"
+        aria-label="Local audio files"
+        accept="audio/*"
+        multiple
+      />
+      <p>
+        <kbd>M</kbd> &nbsp;
+        <span id="radio">Choose tracks to start a playlist</span>
+      </p>
+    </section>
+    <section>
+      <div class="row">
+        <h2>World data</h2>
+        <div>
+          <a href="live.html">Live streets</a> &nbsp; / &nbsp;
+          <a href="index.html">Offline</a>
+        </div>
+      </div>
+      <div class="row">
+        <span id="usage">Checking storage...</span
+        ><button id="clear" disabled>Clear stored maps</button>
+      </div>
+      <p>
+        Switching modes restarts the game. Save with K first to resume your
+        drive.
+      </p>
+    </section>
+  </dialog>
+  <script src="game.js"></script>
+</html>

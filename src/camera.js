@@ -2,7 +2,7 @@ import * as T from "three";
 import { Vec3, RaycastResult } from "cannon-es";
 import { world } from "./physics.js";
 
-export const modes = ["Chase", "Hood"];
+export const modes = ["Chase", "Hood", "Driver"];
 const heading = new T.Euler(0, 0, 0, "YXZ"),
   aim = new T.Vector3(),
   arm = new T.Vector3();
@@ -29,6 +29,15 @@ export function cameraRig(camera, canvas) {
     camera.quaternion.premultiply(body.quaternion);
   }
   function position(body, origin, yaw) {
+    if (view.mode === 2) {
+      camera.position
+        .set(-0.35, 0.635, 0.235)
+        .applyQuaternion(body.quaternion)
+        .add(body.position);
+      camera.rotation.set(-0.191 + view.pitch, yaw, 0, "YXZ");
+      camera.quaternion.premultiply(body.quaternion);
+      return;
+    }
     if (view.mode === 1) return hood(body, yaw, view.pitch);
     const angle = heading.setFromQuaternion(body.quaternion, "YXZ").y + yaw;
     const pitch = 0.29 + view.pitch;

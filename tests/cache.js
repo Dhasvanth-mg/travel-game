@@ -78,6 +78,7 @@ async function visit(online, empty = false) {
     assert.equal(stats.relief, "Mapzen");
     if (!online) {
       assert.equal(requests.length, 0);
+      await p.keyboard.press("Escape");
       await p.waitForSelector("#clear:enabled");
       const saved = await p.evaluate(() => localStorage.district1);
       p.once("dialog", (d) => d.dismiss());
