@@ -4,12 +4,13 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { car, box, tick } from "../src/physics.js";
+import { installedBrowser } from "./browser.js";
 box(0, -1, 0, 100, 2, 100);
 box(0, 2, -16, 10, 4, 0.4);
 for (let i = 0; i < 340; i++) tick({ w: true }, false, 0, false);
 assert(car.position.z < -10 && car.position.z > -14.2 && car.position.y > 0.55);
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...installedBrowser(),
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
@@ -92,7 +93,7 @@ try {
   await p.keyboard.up("d");
   console.log("Regenerated pavilion counter", contact.foot.position.x);
   assert(contact.foot.position.x > 14 && contact.foot.position.x < 14.5);
-  execFileSync("python", ["tests/tone.py"]);
+  execFileSync(process.platform === "win32" ? "python" : "python3", ["tests/tone.py"]);
   await p.setInputFiles("#tracks", os.tmpdir() + "/travel-tone.wav");
   await p.waitForFunction(
     () => document.querySelector("#radio").textContent === "travel-tone.wav",

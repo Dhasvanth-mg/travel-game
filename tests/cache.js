@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { installedBrowser } from "./browser.js";
 const dir = await mkdtemp(join(tmpdir(), "travel-cache-"));
 async function visit(online, empty = false) {
   const context = await chromium.launchPersistentContext(dir, {
-    channel: "chrome",
+    ...installedBrowser(),
     offline: !online,
     args: ["--enable-unsafe-swiftshader"],
   });

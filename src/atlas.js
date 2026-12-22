@@ -236,7 +236,7 @@ export function atlas(place, clear) {
     ctx.resetTransform();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = '600 14px "Segoe UI", sans-serif';
+    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
     if (layer !== "weld") {
       const labels = new Map(),
         placed = [screen(here)];

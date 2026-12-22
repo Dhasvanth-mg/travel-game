@@ -81,3 +81,9 @@ Visual overhaul outcome. Built: bloom, grade, vignette and speed blur; new day a
 Follow-up (2026-12-22): commit and push automatically. Scope: commit the visual overhaul and push branch feel-teleport-buildings to origin; keep committing and pushing finished work from here on. main is not merged. Acceptance: remote branch matches local, no API key in any pushed commit.
 
 Follow-up (2026-12-22): merge and push. Scope: fast-forward main to feel-teleport-buildings and push it. Acceptance: origin/main matches local main. Status: done; origin/main matched local main after the push. No code changed in the merge, so no tests were rerun.
+
+## macOS version (2026-12-22)
+Request: make the game work on a Mac, on a separate `macos` branch. Scope: tests find an installed browser and `python3`, GPU test flags suit macOS, Mac fonts, README. Gameplay unchanged. Acceptance: build and the offline tests pass on this Mac, and the game opens and drives.
+Status: in progress.
+Outcome (branch `macos`). Built: tests find Chrome or, on a Mac, another installed Chromium browser; `python3` and no Direct3D flag off Windows; Mac font fallbacks; README notes. Also fixed a timing race in `tests/views.js`, which read the map label before the satellite layer had repainted. Verified on an Apple M4 Mac in Brave: npm test, views (three runs), realtime and places pass; 75 frames per second driving, headless, no page errors.
+Limitations and outstanding. Not played by hand in a visible window; sound not heard; online and cache tests not run; Safari not tried; Google 3D tiles not checked (no key). Windows was not run after the test changes.

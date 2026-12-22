@@ -1,10 +1,15 @@
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { installedBrowser } from "./browser.js";
 // Needs the network: teleporting streams map data from public providers.
 const browser = await chromium.launch({
-  channel: "chrome",
-  args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
+  ...installedBrowser(),
+  args: [
+    ...(process.platform === "win32" ? ["--use-angle=d3d11"] : []),
+    "--enable-gpu",
+    "--ignore-gpu-blocklist",
+  ],
 });
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } });

@@ -1,8 +1,9 @@
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { installedBrowser } from "./browser.js";
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...installedBrowser(),
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
@@ -45,7 +46,8 @@ try {
   assert(await p.locator("#comparison").isHidden());
   assert(await p.locator("#atlas").isVisible());
   await p.click('[data-layer="weld"]');
-  await p.waitForSelector('#mapSource[data-state="ready"]');
+  // the label changes on the next frame; until then the aerial layer still reads "ready"
+  await p.waitForSelector('#mapSource[data-state="ready"]:has-text("2000")');
   assert((await p.innerText("#mapSource")).includes("2000"));
   await shot("satellite");
   await p.click('[data-layer="streets"]');

@@ -2,8 +2,9 @@ import { elevation } from "../src/terrain.js";
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { installedBrowser } from "./browser.js";
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...installedBrowser(),
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
