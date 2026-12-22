@@ -1,3 +1,4 @@
+import { inventory, clearCache } from "./cache.js";
 import * as T from "three";
 import { installGround, size } from "./terrain";
 import { box, world } from "./physics";
@@ -49,6 +50,36 @@ function mount(scene, tile) {
 }
 export function district(scene) {
   const online = location.pathname.endsWith("/live.html");
+  const usage = document.getElementById("usage");
+  const clear = document.getElementById("clear");
+  async function refresh() {
+    try {
+      const { count, bytes } = await inventory();
+      usage.textContent = count
+        ? count + " files / " + (bytes / 1048576).toFixed(2) + " MiB"
+        : "No stored maps";
+      usage.dataset.count = count;
+      clear.disabled = !count;
+    } catch {
+      usage.textContent = "Storage unavailable";
+      clear.disabled = true;
+    }
+  }
+  clear.onclick = async () => {
+    clear.blur();
+    if (
+      !confirm(
+        "Clear downloaded maps and elevations? Your save and the current scene will stay. Live mode can download new files as you travel.",
+      )
+    )
+      return;
+    try {
+      await clearCache();
+      await refresh();
+    } catch {
+      usage.textContent = "Could not clear storage";
+    }
+  };
   const sources = new Map();
   const url = URL.createObjectURL(
     new Blob([TILE_SOURCE], { type: "text/javascript" }),
@@ -98,6 +129,7 @@ export function district(scene) {
     display.dataset.generated = created;
     display.dataset.evicted = removed;
     display.dataset.ready = !missing.length;
+    if (!missing.length) void refresh();
     display.dataset.keys = [...live.keys()].join(";");
   }
   worker.onerror = (e) => {

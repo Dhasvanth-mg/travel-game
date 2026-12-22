@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 const dir = await mkdtemp(join(tmpdir(), "travel-cache-"));
-async function visit(online) {
+async function visit(online, empty = false) {
   const context = await chromium.launchPersistentContext(dir, {
     channel: "chrome",
     offline: !online,
@@ -49,9 +49,26 @@ async function visit(online) {
       relief: stats.relief,
       features: stats.features,
     });
+    if (empty) {
+      assert.equal(stats.relief, "Generated");
+      assert.equal(stats.source, "procedural");
+      assert.equal(requests.length, 0);
+      return;
+    }
     assert.equal(stats.source, "map");
     assert.equal(stats.relief, "Mapzen");
-    if (!online) assert.equal(requests.length, 0);
+    if (!online) {
+      assert.equal(requests.length, 0);
+      await p.waitForSelector("#clear:enabled");
+      const saved = await p.evaluate(() => localStorage.district1);
+      p.once("dialog", (d) => d.dismiss());
+      await p.click("#clear");
+      assert(Number(await p.getAttribute("#usage", "data-count")) > 0);
+      p.once("dialog", (d) => d.accept());
+      await p.click("#clear");
+      await p.waitForSelector('#usage[data-count="0"]');
+      assert.equal(await p.evaluate(() => localStorage.district1), saved);
+    }
     return stats.features;
   } finally {
     await context.close();
@@ -60,6 +77,7 @@ async function visit(online) {
 try {
   const live = await visit(true);
   assert.equal(await visit(false), live);
+  await visit(false, true);
 } finally {
   await rm(dir, { recursive: true, force: true, maxRetries: 3 });
 }

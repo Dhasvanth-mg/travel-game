@@ -48,10 +48,26 @@
   a {
     color: #cee0df;
   }
+  .storage {
+    font-size: 12px;
+    color: #cee0df;
+    margin: 6px 0;
+  }
+  #clear {
+    font: inherit;
+    color: #ffbf77;
+    background: none;
+    border: none;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  #clear:disabled {
+    display: none;
+  }
   #msg {
     color: #ffc483;
   }
-  @media (max-width: 1080px) {
+  @media (max-width: 1160px) {
     aside {
       bottom: auto;
       top: 24px;
@@ -104,12 +120,17 @@
 <aside>
   <a href="live.html">Live streets (online)</a> &nbsp; / &nbsp;
   <a href="index.html">Offline</a><br />
+  <div class="storage">
+    Offline maps &nbsp; <span id="usage">Checking storage...</span>
+    <button id="clear" disabled>Clear</button>
+  </div>
   M &nbsp; Radio &nbsp;
   <input type="file" accept="audio/*" multiple id="tracks" /><br /><span
     id="radio"
     >Choose local tracks</span
   ><br /><a href="THIRD_PARTY_LICENSES.md"
-    >�OpenFreeMap � � OpenMapTiles � � OpenStreetMap contributors · ODbL</a
+    >OpenFreeMap &middot; &copy; OpenMapTiles &middot; &copy; OpenStreetMap
+    contributors &middot; Mapzen</a
   >
 </aside>
 <script src="game.js"></script>
