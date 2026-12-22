@@ -1,3 +1,4 @@
+import { sharedSession } from "./session.js";
 import { drive } from "./drivetrain.js";
 import * as T from "three";
 import { district } from "./stream";
@@ -129,6 +130,7 @@ const snapshot = () =>
     drive,
   });
 const initial = snapshot();
+const share = sharedSession(el("resume"), restore, message);
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
   keys[k] = true;
@@ -160,7 +162,9 @@ onkeydown = (e) => {
   }
   try {
     if (k === "k") {
-      localStorage.setItem("district1", snapshot());
+      const saved = snapshot();
+      localStorage.setItem("district1", saved);
+      void share(saved);
       message("Saved");
     }
     if (k === "l") {
@@ -233,9 +237,9 @@ function frame(t) {
   el("speed").textContent = walking
     ? "On foot"
     : Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6) +
-      " km/h � " +
+      " km/h / " +
       (drive.gear < 0 ? "R" : "D" + drive.gear) +
-      " � " +
+      " / " +
       Math.round(drive.rpm) +
       " rpm";
   renderer.render(scene, camera);

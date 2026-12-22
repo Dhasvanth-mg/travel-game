@@ -24,14 +24,18 @@ async function visit(online, empty = false) {
     );
     const ready = () => p.waitForSelector('#stream[data-ready="true"]');
     await ready();
-    await p.keyboard.press("k");
-    await p.evaluate(() => {
-      const s = JSON.parse(localStorage.district1);
-      s.car.position = { x: 81, y: 1, z: -1220 };
-      s.car.clearance = 0.85;
-      localStorage.district1 = JSON.stringify(s);
-    });
-    await p.keyboard.press("l");
+    if (online) {
+      await p.keyboard.press("k");
+      await p.evaluate(() => {
+        const s = JSON.parse(localStorage.district1);
+        s.car.position = { x: 81, y: 1, z: -1220 };
+        s.car.clearance = 0.85;
+        localStorage.district1 = JSON.stringify(s);
+      });
+      await p.keyboard.press("l");
+    } else {
+      await p.click("#resume");
+    }
     await p.waitForFunction(() =>
       document
         .querySelector("#stream")
@@ -49,6 +53,21 @@ async function visit(online, empty = false) {
       relief: stats.relief,
       features: stats.features,
     });
+    if (online) {
+      await p.keyboard.press("k");
+      await p.waitForFunction(async () => {
+        const db = await new Promise((resolve) => {
+          const r = indexedDB.open("travel-game-session");
+          r.onsuccess = () => resolve(r.result);
+        });
+        const saved = await new Promise((resolve) => {
+          const r = db.transaction("saves").objectStore("saves").get("last");
+          r.onsuccess = () => resolve(r.result);
+        });
+        db.close();
+        return saved && JSON.parse(saved).car.position.z < -1200;
+      });
+    }
     if (empty) {
       assert.equal(stats.relief, "Generated");
       assert.equal(stats.source, "procedural");
