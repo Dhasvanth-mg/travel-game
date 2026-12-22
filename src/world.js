@@ -1,3 +1,4 @@
+import { frontage } from "./frontage.js";
 import { wallUV } from "./facade.js";
 import { plantings, details } from "./streetscape.js";
 import { clipRoad } from "./routes.js";
@@ -60,6 +61,7 @@ export function generate(key, geo, sample) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
+  const storefront = frontage(ox, oz, sample, slab, add);
   details(x, z, props.get(key) ?? [], sample, add, slab);
   const outlines = [];
   const segments = geo?.roads ?? [...roads];
@@ -117,6 +119,8 @@ export function generate(key, geo, sample) {
     const levels = pts.map(([x, z]) => sample(x, z)),
       base = Math.min(...levels) - 1,
       h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
+    const way = geo ? null : data.ways[i];
+    if (way) storefront(way, base + h);
     const shape = new T.Shape(
       pts.map(([x, z]) => new T.Vector2(x - ox, oz - z)),
     );
@@ -128,7 +132,7 @@ export function generate(key, geo, sample) {
       })
         .rotateX(-Math.PI / 2)
         .translate(0, base, 0),
-      "facade" + (i % 4),
+      way === 431253547 ? "campus" : "facade" + (i % 4),
     );
     for (let j = 1; j < pts.length; j++) {
       let [x, z] = pts[j - 1],

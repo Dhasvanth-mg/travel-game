@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 root = ET.parse("region.osm")
 origin = (-77.8595, 40.793)
 nodes = {}
-trees, lamps = [], []
+trees, lamps, ways, crossings = [], [], [], []
 roads, blocks, floors = [], [], []
 
 
@@ -20,6 +20,8 @@ for node in root.findall("node"):
     point = [east, south]
     nodes[node.get("id")] = point
     props = tags(node)
+    if props.get("highway") == "crossing":
+        crossings.append(point)
     if props.get("natural") == "tree":
         trees.append(point)
     if props.get("highway") == "street_lamp":
@@ -29,7 +31,9 @@ for way in root.findall("way"):
     props = tags(way)
     points = [nodes[n.get("ref")] for n in way.findall("nd")]
     if ("building" in props and len(points) > 3
-            and max(abs(v) for p in points for v in p) < 340):
+            and (max(abs(v) for p in points for v in p) < 340
+                 or way.get("id") in ("431253547","431253563"))):
+        ways.append(int(way.get("id")))
         blocks.append(points)
         levels = props.get("building:levels", "")
         floors.append(int(levels) if levels.isdecimal() and 0 < int(levels) <= 100 else None)
@@ -52,6 +56,6 @@ for way in root.findall("way"):
 print(len(roads), "segments,", len(blocks), "buildings,", sum(map(bool, floors)),
       "known floor counts,", len(trees), "trees,", len(lamps), "lamps")
 Path("data/downtown.json").write_text(json.dumps(dict(
-    origin=origin, roads=roads, blocks=blocks, floors=floors, trees=trees, lamps=lamps
+    origin=origin, roads=roads, blocks=blocks, floors=floors, trees=trees, lamps=lamps, ways=ways, crossings=crossings
 )), encoding="utf8")
 

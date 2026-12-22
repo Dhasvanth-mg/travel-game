@@ -36,7 +36,12 @@ function mount(scene, tile) {
         m.color === null
           ? { map }
           : typeof m.color === "string"
-            ? { map: facadeTexture(m.color) }
+            ? {
+                map: facadeTexture(m.color),
+                color: m.color.startsWith("photo:")
+                  ? new T.Color(1.65, 1.65, 1.65)
+                  : 0xffffff,
+              }
             : { color: m.color },
       ),
     );

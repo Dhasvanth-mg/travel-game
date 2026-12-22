@@ -527,6 +527,97 @@
         font-size: 9px;
       }
     }
+    #comparison {
+      position: absolute;
+      inset: 0;
+      background: #101b20;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: var(--pad);
+      overflow: auto;
+      gap: 22px;
+    }
+    #comparison figure {
+      margin: 0;
+      min-width: 0;
+    }
+    #comparison img,
+    #replica {
+      width: 100%;
+      aspect-ratio: 4/3;
+      object-fit: contain;
+      height: auto;
+      max-height: 68vh;
+      background: #091418;
+    }
+    #comparison figcaption {
+      color: var(--muted);
+      margin: 8px 0;
+    }
+    #comparison h2 {
+      margin: 0;
+      font-size: 19px;
+    }
+    #comparison #returnMap {
+      background: var(--amber);
+      color: var(--ink);
+    }
+    #pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    #comparison button {
+      background: #31444c;
+    }
+    #comparison .row {
+      flex-wrap: nowrap;
+    }
+    #comparison small {
+      color: var(--muted);
+    }
+    #atlas #photos {
+      color: var(--amber);
+    }
+    @media (max-width: 1000px) {
+      #mapCoords {
+        display: none;
+      }
+    }
+    @media (max-width: 540px) {
+      #comparison {
+        gap: 10px;
+        justify-content: flex-start;
+      }
+      #comparison h2 {
+        font-size: 14px;
+      }
+      #pair {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+      #comparison img,
+      #replica {
+        max-height: 32vh;
+      }
+      #atlas #photos {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        background: var(--panel);
+      }
+    }
+    @media (max-height: 460px) {
+      #comparison {
+        justify-content: flex-start;
+        gap: 4px;
+      }
+      #comparison img,
+      #replica {
+        max-height: 50vh;
+      }
+    }
   </style>
   <div id="hud">
     <header>
@@ -566,7 +657,7 @@
   </div>
   <a id="credits" href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
     >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen ·
-    USDA/USGS</a
+    USDA/USGS · KartaView CC BY-SA</a
   >
   <dialog id="atlas" aria-label="World map">
     <canvas
@@ -577,7 +668,8 @@
       <button id="back">Back to game</button
       ><button data-layer="naip">Aerial</button
       ><button data-layer="weld">Satellite</button
-      ><button data-layer="streets">Streets</button><span id="mapCoords"></span>
+      ><button data-layer="streets">Streets</button
+      ><button id="photos">Street view</button><span id="mapCoords"></span>
     </nav>
     <div id="mapTools">
       <span>↑ N</span><button id="closer" aria-label="Zoom in">+</button
@@ -593,6 +685,35 @@
     <button id="destination" hidden></button>
     <div id="mapSource">
       Loaded streets · © OpenStreetMap contributors · OpenFreeMap · OpenMapTiles
+    </div>
+    <div id="comparison" hidden>
+      <div class="row">
+        <button id="returnMap">Map</button>
+        <h2 id="streetTitle"></h2>
+        <div>
+          <button id="previousPhoto" aria-label="Previous photo">‹</button>
+          <button id="nextPhoto" aria-label="Next photo">›</button>
+        </div>
+      </div>
+      <div id="pair">
+        <figure>
+          <img id="reference" alt="West College Avenue" />
+          <figcaption>KartaView · 2018</figcaption>
+        </figure>
+        <figure>
+          <canvas id="replica" width="960" height="720"></canvas>
+          <div id="outOfRange" hidden>
+            Return to downtown State College to load the 3D view.
+          </div>
+          <figcaption>In game · Approximate camera position</figcaption>
+        </figure>
+      </div>
+      <small
+        >Photos by KartaView contributor 3020 ·
+        <a href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
+          >CC BY-SA 4.0 and credits</a
+        ></small
+      >
     </div>
   </dialog>
   <dialog id="menu" aria-labelledby="paused">

@@ -27,6 +27,8 @@ export function plantings(roads, blocks, mapped) {
           a[0] + (dx * n + side * dz * 8.7) / length,
           a[1] + (dz * n - side * dx * 8.7) / length,
         ];
+        // The storefront side of West College has a parking lane, not a tree row.
+        if (p[0] < 0 && p[0] > -12 && p[1] > -90 && p[1] < 45) continue;
         if (Math.abs(p[0]) < 19 && Math.abs(p[1]) < 10) continue;
         if (planted.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 9))
           continue;

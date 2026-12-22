@@ -33,6 +33,16 @@ try {
   await sheet.waitFor();
   await p.waitForSelector('#mapSource[data-state="ready"]');
   await shot("aerial");
+  await p.click("#photos");
+  for (const id of [585, 586, 588]) {
+    if (id !== 585) await p.click("#nextPhoto");
+    await p.waitForSelector('#replica[data-frame="' + id + '"]');
+    await p.locator("#reference").evaluate((img) => img.decode());
+    await shot("street" + id);
+  }
+  await press("Escape");
+  assert(await p.locator("#comparison").isHidden());
+  assert(await p.locator("#atlas").isVisible());
   await p.click('[data-layer="weld"]');
   await p.waitForSelector('#mapSource[data-state="ready"]');
   assert((await p.innerText("#mapSource")).includes("2000"));

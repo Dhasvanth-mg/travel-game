@@ -12,6 +12,8 @@ Press M or click the mini map to open a full-screen north-up map and pause drivi
 
 Aerial opens by default and uses USDA and USGS orthoimagery in covered US areas. The game textures terrain with the same imagery, below generated pavement. Satellite shows a regional Landsat WELD composite from 2000, not current conditions. Streets shows just the active driving tiles. The offline bundle includes twelve aerial images near spawn and nine regional satellite tiles. Live mode requests additional imagery as you pan and drive. Missing images leave the street layer or generated ground visible. The photography can show roofs, shadows and vehicles baked into the ground. Use Center to return to the vehicle.
 
+At spawn, choose Street view on the full map to compare three West College Avenue photographs with the rendered street. Use the arrows for another viewpoint. Escape returns to the map. The camera positions are approximate and the comparison works while the downtown scene is loaded. These are historical references. The game uses selected wall and sign textures from KartaView and Wikimedia Commons, plus generated shopfronts. See THIRD_PARTY_LICENSES.md for attribution and image licensing.
+
 A solid line follows the shortest connected road path in the loaded tiles. A dashed line indicates direct distance when there is no nearby connected path. Driving paths respect available one-way tags. The map does not model all turn restrictions, access rules, bridges or sidewalk networks. Use it for in-game guidance only.
 
 Run npm run test:views to check the controls and write camera screenshots into dist.

@@ -10,7 +10,19 @@ const finishes = [
 const textures = new Map();
 export function facadeTexture(key) {
   if (textures.has(key)) return textures.get(key);
-  const variant = Number(key.at(-1));
+  if (key.startsWith("photo:")) {
+    const map = new T.TextureLoader().load(STREET_IMAGES[key.split(":")[1]]);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 8;
+    textures.set(key, map);
+    return map;
+  }
+  const variant =
+    key === "campus"
+      ? 3
+      : key === "stone" || key.startsWith("sign:")
+        ? 1
+        : Number(key.at(-1));
   const [wall, joint, frame, pane] = finishes[variant];
   const canvas = document.createElement("canvas");
   canvas.width = 768;
@@ -63,6 +75,45 @@ export function facadeTexture(key) {
       rect("#2c211940", x - 7, y + 39, width + 14, 10);
       rect(frame, x - 9, y + 34, width + 18, 7);
     }
+  }
+  if (key === "campus") {
+    rect("#585852", 0, 0, 768, 512);
+    for (let j = 0; j < 8; j++)
+      for (let row = 0; row < 2; row++) {
+        const x = j * 96,
+          y = row * 256;
+        rect("#b9b6a8", x + 2, y + 2, 92, 248);
+        const glass = ctx.createLinearGradient(0, y, 0, y + 137);
+        glass.addColorStop(0, "#7b919e");
+        glass.addColorStop(1, j % 3 ? "#33444b" : "#45555b");
+        rect(glass, x + 4, y + 6, 88, 131);
+        rect("#d6d6c5", x + 3, y + 66, 90, 4);
+        rect("#97968b", x + 4, y + 142, 88, 103);
+      }
+  }
+  if (key === "stone") {
+    rect("#5b544e", 0, 0, 768, 512);
+    for (let y = 0; y < 512; y += 32)
+      for (let x = 0; x < 768; x += 64) {
+        rect(
+          ["#bdb2a2", "#988d7d", "#9b948b", "#ada296"][
+            Math.floor(2 + 1.99 * Math.sin(x * 2 + y * 3))
+          ],
+          x,
+          y,
+          62,
+          30,
+        );
+      }
+  }
+  if (key.startsWith("sign:")) {
+    canvas.height = 88;
+    rect("#272725", 0, 0, 768, 88);
+    ctx.fillStyle = "#f8ecd6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "600 54px Georgia";
+    ctx.fillText(key.slice(5), 384, 45);
   }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;

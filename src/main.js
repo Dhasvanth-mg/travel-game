@@ -1,3 +1,4 @@
+import { streetView } from "./street-view.js";
 import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
 import { vehicle } from "./vehicle.js";
@@ -79,6 +80,10 @@ const message = (text) => {
   }, 1900);
 };
 const plan = roadMap(stream);
+const compare = streetView(scene, renderer, lighting, stream, terrainRoot, [
+  body,
+  ...wheels,
+]);
 if (location.hash === "#map") plan.full.open();
 const menu = el("menu");
 el("pause").onclick = () => {
@@ -160,7 +165,8 @@ onkeydown = (e) => {
     if (e.repeat) return;
     if (k === "m" || k === "escape") {
       e.preventDefault();
-      if (plan.full.active) plan.full.close();
+      if (compare.active && k === "escape") compare.close();
+      else if (plan.full.active) plan.full.close();
       else plan.full.open();
     }
     if (k === "x") plan.clear();
@@ -261,6 +267,7 @@ function frame(t) {
       walking ? car.position : null,
       navigation(focus.x, focus.z, heading).bearing,
     );
+    compare.render();
     requestAnimationFrame(frame);
     return;
   }

@@ -155,3 +155,15 @@ The bundled naip-X-Y images are 512 by 512 JPEG exports of XYZ zoom 17 bounds in
 Landsat Global WELD annual true color surface reflectance, v3.1, 2000. Imagery provided by the NASA EOSDIS Global Imagery Browse Services (GIBS), NASA Goddard Space Flight Center. https://www.earthdata.nasa.gov/data/tools/gibs
 
 The bundled weld-X-Y JPEGs use the same tiles as the regional map. The WMTS address is https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual/default/2000-12-01/GoogleMapsCompatible_Level12/12/Y/X.jpeg .
+
+## West College Avenue street photography
+
+© KartaView contributor 3020, sequence 1317525. The street photographs and their texture adaptations are licensed under [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [KartaView terms](https://kartaview.org/terms). Images are supplied without warranty. No endorsement is implied.
+
+Original processed camera frames from December 2018 are included in data/street. The in-game surfaces select parts of the images, correct perspective with texture coordinates, scale them to approximate real dimensions and apply scene lighting. Adapted image textures retain CC BY-SA 4.0.
+
+* 585.jpg [KartaView photo 340145065](https://api.kartaview.org/2.0/photo/340145065), pharmacy brickwork, pharmacy sign and Route 26 sign.
+* 586.jpg [KartaView photo 340145087](https://api.kartaview.org/2.0/photo/340145087), arched windows and masonry.
+* 588.jpg [KartaView photo 340145137](https://api.kartaview.org/2.0/photo/340145137), State Theatre marquee.
+
+The Corner Room windows and shutters use data/street/corner.jpg, [ThecornerSC.JPG by Justkillingtime](https://commons.wikimedia.org/wiki/File:ThecornerSC.JPG), 2006, released into the public domain. The texture selects and projects the upper storey onto a 3D wall.

@@ -18,6 +18,18 @@ const imagery = Object.fromEntries(
 );
 await build({
   define: {
+    STREET_IMAGES: JSON.stringify(
+      Object.fromEntries(
+        fs
+          .readdirSync("data/street")
+          .filter((f) => f.endsWith(".jpg"))
+          .map((f) => [
+            f.slice(0, -4),
+            "data:image/jpeg;base64," +
+              fs.readFileSync("data/street/" + f).toString("base64"),
+          ]),
+      ),
+    ),
     PHOTO_TILES: JSON.stringify(imagery),
     TILE_SOURCE: JSON.stringify(worker.outputFiles[0].text),
   },
