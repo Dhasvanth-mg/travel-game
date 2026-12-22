@@ -438,6 +438,25 @@
       color: var(--ink);
       background: var(--amber);
     }
+    #atlas button[aria-pressed="true"] {
+      background: #405b64;
+      color: #fff;
+    }
+    @media (max-width: 850px) {
+      #mapCoords {
+        display: none;
+      }
+    }
+    @media (max-width: 415px) {
+      #atlas nav {
+        gap: 1px;
+        left: 4px;
+      }
+      #atlas nav button {
+        padding: 7px 6px;
+        font-size: 11px;
+      }
+    }
     #mapCoords {
       padding: 0 12px;
       color: #d1dcdf;
@@ -546,7 +565,8 @@
     <div id="msg" role="status" hidden></div>
   </div>
   <a id="credits" href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
-    >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen</a
+    >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen ·
+    USDA/USGS</a
   >
   <dialog id="atlas" aria-label="World map">
     <canvas
@@ -554,7 +574,10 @@
       aria-label="North-up map. Drag to pan, scroll to zoom and click to set a waypoint."
     ></canvas>
     <nav>
-      <button id="back">Back to game</button><span id="mapCoords"></span>
+      <button id="back">Back to game</button
+      ><button data-layer="naip">Aerial</button
+      ><button data-layer="weld">Satellite</button
+      ><button data-layer="streets">Streets</button><span id="mapCoords"></span>
     </nav>
     <div id="mapTools">
       <span>↑ N</span><button id="closer" aria-label="Zoom in">+</button

@@ -7,8 +7,20 @@ const worker = await build({
   minify: true,
   write: false,
 });
+const imagery = Object.fromEntries(
+  fs
+    .readdirSync("data/imagery")
+    .filter((f) => f.endsWith(".jpg"))
+    .map((file) => [
+      file.slice(0, -4),
+      fs.readFileSync("data/imagery/" + file).toString("base64"),
+    ]),
+);
 await build({
-  define: { TILE_SOURCE: JSON.stringify(worker.outputFiles[0].text) },
+  define: {
+    PHOTO_TILES: JSON.stringify(imagery),
+    TILE_SOURCE: JSON.stringify(worker.outputFiles[0].text),
+  },
   entryPoints: ["src/main.js"],
   bundle: true,
   minify: true,

@@ -143,3 +143,15 @@ HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+## Aerial imagery
+
+USDA NAIP and USGS, The National Map. Data available from U.S. Geological Survey, National Geospatial Program. Public domain. https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map
+
+The bundled naip-X-Y images are 512 by 512 JPEG exports of XYZ zoom 17 bounds in EPSG:3857 from https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer . Additional US orthoimages use https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer at zoom 16 or the NAIP service. Capture dates and resolution vary.
+
+## Satellite imagery
+
+Landsat Global WELD annual true color surface reflectance, v3.1, 2000. Imagery provided by the NASA EOSDIS Global Imagery Browse Services (GIBS), NASA Goddard Space Flight Center. https://www.earthdata.nasa.gov/data/tools/gibs
+
+The bundled weld-X-Y JPEGs use the same tiles as the regional map. The WMTS address is https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual/default/2000-12-01/GoogleMapsCompatible_Level12/12/Y/X.jpeg .

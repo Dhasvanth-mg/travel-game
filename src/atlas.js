@@ -1,3 +1,4 @@
+import { drawImagery } from "./imagery.js";
 import { navigation } from "./projection.js";
 
 const el = (id) => document.getElementById(id);
@@ -14,9 +15,30 @@ export function atlas(place, clear) {
     transform,
     drag,
     dirty = true;
+  let layer = "naip";
+  const source = el("mapSource");
+  const credit = source.textContent.trim();
+  const invalidate = () => {
+    dirty = true;
+  };
+  function choose(next) {
+    const regional = layer === "weld";
+    layer = next;
+    for (const button of panel.querySelectorAll("[data-layer]"))
+      button.setAttribute("aria-pressed", button.dataset.layer === layer);
+    if (data && regional !== (layer === "weld")) scale = initialScale();
+    dirty = true;
+  }
+  function initialScale() {
+    return Math.max(innerWidth, innerHeight) / (layer === "weld" ? 12000 : 490);
+  }
+  for (const button of panel.querySelectorAll("[data-layer]"))
+    button.onclick = () => choose(button.dataset.layer);
+  choose(layer);
   function reset() {
+    if (!data) return;
     center = data.here.slice();
-    scale = Math.max(innerWidth, innerHeight) / 490;
+    scale = initialScale();
     dirty = true;
   }
   function point(x, y) {
@@ -28,8 +50,8 @@ export function atlas(place, clear) {
     const anchor = point(x, y);
     const next = clamp(
       scale * factor,
-      Math.max(innerWidth, innerHeight) / 800,
-      24,
+      Math.max(innerWidth, innerHeight) / (layer === "weld" ? 25000 : 850),
+      layer === "weld" ? Math.max(innerWidth, innerHeight) / 2500 : 24,
     );
     center = center.map((v, i) => anchor[i] + ((v - anchor[i]) * scale) / next);
     scale = next;
@@ -125,6 +147,42 @@ export function atlas(place, clear) {
     ctx.resetTransform();
     ctx.fillStyle = "#273d38";
     ctx.fillRect(0, 0, w, h);
+    let photo = false;
+    if (layer !== "streets") {
+      const { loaded, pending, total } = drawImagery(
+        ctx,
+        layer,
+        center,
+        transform,
+        invalidate,
+      );
+      photo = loaded > 0;
+      source.dataset.loaded = loaded;
+      source.dataset.state = pending
+        ? "loading"
+        : photo && loaded === total
+          ? "ready"
+          : photo
+            ? "partial"
+            : "unavailable";
+      const status = pending
+        ? " · Loading"
+        : !photo
+          ? " · Unavailable here"
+          : loaded < total
+            ? " · Partial coverage"
+            : "";
+      source.textContent =
+        (layer === "weld"
+          ? "Landsat WELD · 2000 · NASA GIBS"
+          : "USDA NAIP · USGS The National Map") +
+        status +
+        " · © OpenStreetMap contributors";
+    } else {
+      source.textContent = credit;
+      source.dataset.state = "streets";
+      source.dataset.loaded = 0;
+    }
     ctx.setTransform(
       transform.a,
       transform.b,
@@ -141,24 +199,26 @@ export function atlas(place, clear) {
       }
     }
     ctx.lineJoin = ctx.lineCap = "round";
-    ctx.fillStyle = "#526560";
-    ctx.strokeStyle = "#172d28";
-    ctx.lineWidth = 0.55;
-    for (const lot of outlines) {
+    if (!photo) {
+      ctx.fillStyle = "#526560";
+      ctx.strokeStyle = "#172d28";
+      ctx.lineWidth = 0.55;
+      for (const lot of outlines) {
+        ctx.beginPath();
+        line(lot);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.beginPath();
-      line(lot);
-      ctx.closePath();
-      ctx.fill();
+      for (const [a, b] of roads) line([a, b]);
+      ctx.lineWidth = 11;
+      ctx.strokeStyle = "#172c2b";
+      ctx.stroke();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = "#96aca6";
       ctx.stroke();
     }
-    ctx.beginPath();
-    for (const [a, b] of roads) line([a, b]);
-    ctx.lineWidth = 11;
-    ctx.strokeStyle = "#172c2b";
-    ctx.stroke();
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = "#96aca6";
-    ctx.stroke();
     if (target) {
       ctx.beginPath();
       line(route?.points ?? [here, target]);
@@ -177,34 +237,37 @@ export function atlas(place, clear) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = '600 14px "Segoe UI", sans-serif';
-    const labels = new Map(),
-      placed = [screen(here)];
-    if (target) placed.push(screen(target));
-    for (const [a, b, name] of roads) {
-      if (!name) continue;
-      const p = screen(a),
-        q = screen(b),
-        x = (p.x + q.x) / 2,
-        y = (p.y + q.y) / 2;
-      if (x < 80 || x > w - 80 || y < 75 || y > h - 60) continue;
-      const dx = q.x - p.x,
-        dy = q.y - p.y,
-        len = Math.hypot(dx, dy);
-      if (len > Math.max(38, labels.get(name)?.len ?? 0))
-        labels.set(name, { x, y, len, angle: Math.atan(dy / dx) });
-    }
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#172629";
-    ctx.fillStyle = "white";
-    for (const [name, p] of labels) {
-      if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 115)) continue;
-      placed.push(p);
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.angle);
-      ctx.strokeText(name, 0, 0);
-      ctx.fillText(name, 0, 0);
-      ctx.restore();
+    if (layer !== "weld") {
+      const labels = new Map(),
+        placed = [screen(here)];
+      if (target) placed.push(screen(target));
+      for (const [a, b, name] of roads) {
+        if (!name) continue;
+        const p = screen(a),
+          q = screen(b),
+          x = (p.x + q.x) / 2,
+          y = (p.y + q.y) / 2;
+        if (x < 80 || x > w - 80 || y < 75 || y > h - 60) continue;
+        const dx = q.x - p.x,
+          dy = q.y - p.y,
+          len = Math.hypot(dx, dy);
+        if (len > Math.max(38, labels.get(name)?.len ?? 0))
+          labels.set(name, { x, y, len, angle: Math.atan(dy / dx) });
+      }
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#172629";
+      ctx.fillStyle = "white";
+      for (const [name, p] of labels) {
+        if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 115))
+          continue;
+        placed.push(p);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.strokeText(name, 0, 0);
+        ctx.fillText(name, 0, 0);
+        ctx.restore();
+      }
     }
     function marker(at, fill, shape) {
       const p = screen(at);

@@ -85,8 +85,7 @@ export function pavement(segments, left, top) {
   const canvas = new OffscreenCanvas(512, 512);
   const ctx = canvas.getContext("2d");
   ctx.scale(512 / size, 512 / size);
-  ctx.fillStyle = "#809f58";
-  ctx.fillRect(0, 0, size, size);
+
   const paths = new Map();
   for (const [[x, z], [u, v], , , profile] of segments) {
     if (

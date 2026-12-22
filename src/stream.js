@@ -1,3 +1,4 @@
+import { paintGround } from "./imagery.js";
 import { facadeTexture } from "./facade.js";
 import { inventory, clearCache } from "./cache.js";
 import * as T from "three";
@@ -5,7 +6,14 @@ import { installGround, size } from "./terrain";
 import { box, world } from "./physics";
 function mount(scene, tile) {
   const group = new T.Group();
-  const map = new T.Texture(tile.bitmap);
+  const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
+  const map = new T.CanvasTexture(
+    new OffscreenCanvas(tile.bitmap.width, tile.bitmap.height),
+  );
+  const release = paintGround(map, tile.bitmap, x, z, size, (result) => {
+    tile.photos = result;
+  });
+  map.flipY = false;
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 8;
   map.needsUpdate = true;
@@ -17,7 +25,7 @@ function mount(scene, tile) {
         new T.BufferAttribute(m[name], name === "uv" ? 2 : 3),
       );
     if (m.index) g.setIndex(new T.BufferAttribute(m.index, 1));
-    // ImageBitmap uploads ignore WebGL flipY.
+    // The northern canvas edge corresponds to local Z = 0 before map rotation.
     if (m.color === null) {
       const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
@@ -37,7 +45,7 @@ function mount(scene, tile) {
     group.add(mesh);
   }
   const bodies = tile.boxes.map((args) => box(...args));
-  const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
+
   group.position.set(x, 0, z);
   const surface = installGround(world, x, z, tile.meshes[0].position);
   bodies.push(surface);
@@ -51,7 +59,7 @@ function mount(scene, tile) {
       mesh.material.dispose();
     }
     map.dispose();
-    tile.bitmap.close();
+    release();
     for (const body of bodies) world.removeBody(body);
   };
 }
@@ -76,7 +84,7 @@ export function district(scene) {
     clear.blur();
     if (
       !confirm(
-        "Clear downloaded maps and elevations? Your save and the current scene will stay. Live mode can download new files as you travel.",
+        "Clear downloaded maps, photos and elevations? Your save and the current scene will stay. Live mode can download new files as you travel.",
       )
     )
       return;
@@ -152,6 +160,9 @@ export function district(scene) {
         features: data.features,
         relief: data.relief,
         map: data.map,
+        get photos() {
+          return data.photos;
+        },
         height: data.height,
       });
       created++;
@@ -172,6 +183,11 @@ export function district(scene) {
       Math.floor(player.x / size) + "," + Math.floor(player.z / size),
     );
     const source = current?.source;
+    display.dataset.imagery = current?.photos?.loaded
+      ? "aerial"
+      : current?.photos?.pending
+        ? "loading"
+        : "generated";
     display.dataset.relief = current?.relief ?? "loading";
     const label =
       {

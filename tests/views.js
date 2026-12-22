@@ -31,6 +31,14 @@ try {
   await p.locator("#plan").click();
   const sheet = p.locator("#sheet[data-scale]");
   await sheet.waitFor();
+  await p.waitForSelector('#mapSource[data-state="ready"]');
+  await shot("aerial");
+  await p.click('[data-layer="weld"]');
+  await p.waitForSelector('#mapSource[data-state="ready"]');
+  assert((await p.innerText("#mapSource")).includes("2000"));
+  await shot("satellite");
+  await p.click('[data-layer="streets"]');
+  await p.waitForSelector('#mapSource[data-state="streets"]');
   const start = Number(await sheet.getAttribute("data-scale"));
   const coords = await p.locator("#mapCoords").innerText();
   await p.mouse.move(640, 350);

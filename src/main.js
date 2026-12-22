@@ -239,17 +239,12 @@ let last = performance.now(),
   acc = 0;
 let nextFix = 0;
 function frame(t) {
-  if (
-    menu.open ||
-    !stream(
+  const ready =
+    !menu.open &&
+    stream(
       walking ? foot.position : car.position,
       walking ? car.position : null,
-    )
-  ) {
-    last = t;
-    requestAnimationFrame(frame);
-    return;
-  }
+    );
   if (plan.full.active) {
     keys = {};
     last = t;
@@ -266,6 +261,11 @@ function frame(t) {
       walking ? car.position : null,
       navigation(focus.x, focus.z, heading).bearing,
     );
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (!ready) {
+    last = t;
     requestAnimationFrame(frame);
     return;
   }

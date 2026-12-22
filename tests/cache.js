@@ -43,6 +43,10 @@ async function visit(online, empty = false) {
         .includes("-1,-13"),
     );
     await ready();
+    if (!empty)
+      await p.waitForSelector('#stream[data-imagery="aerial"]', {
+        timeout: 22000,
+      });
     const stats = await p
       .locator("#stream")
       .evaluate((e) => ({ ...e.dataset }));
@@ -51,6 +55,7 @@ async function visit(online, empty = false) {
       requests: requests.length,
       source: stats.source,
       relief: stats.relief,
+      imagery: stats.imagery,
       features: stats.features,
     });
     if (online) {
