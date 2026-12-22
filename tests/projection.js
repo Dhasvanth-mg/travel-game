@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { coords, project, navigation, unwrap } from "../src/projection.js";
+for (const [lon, lat] of [
+  [-74, 40.71],
+  [139.69, 35.68],
+  [-179.999, -12],
+  [179.999, -12],
+  [0, 51.5],
+]) {
+  const [x, z] = project(lon, lat);
+  const [a, b] = coords(x, z);
+  assert(Math.abs(a - lon) < 1e-8 && Math.abs(b - lat) < 1e-8);
+}
+// Forward is negative Z. The first segment runs west and south.
+const roadBearing =
+  ((Math.atan2(-270.75 + 183.73, 68.44 - 152.5) * 180) / Math.PI + 360) % 360;
+assert(Math.abs(navigation(0, 0, 0).bearing - roadBearing) < 0.1);
+assert(Math.abs(unwrap(0.1, 16383.9, 16384) - 16384.1) < 1e-9);
+const [x, z] = project(-74, 40.71);
+assert(Math.hypot(x, z) > 325000 && Math.hypot(x, z) < 330000);

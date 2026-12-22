@@ -1,3 +1,4 @@
+import { unwrap } from "./projection.js";
 import { cached, remember } from "./cache.js";
 import { mercator } from "./geography.js";
 import { elevation } from "./terrain.js";
@@ -71,7 +72,8 @@ export async function relief(x, z, online) {
     [220, -120],
     [220, 220],
   ].map(([a, b]) => pixel(x + a, z + b));
-  const us = corners.map((p) => p[0]),
+  const wrap = (u) => unwrap(u, corners[0][0], 8192 * 256);
+  const us = corners.map((p) => wrap(p[0])),
     vs = corners.map((p) => p[1]);
   const tiles = new Map();
   const jobs = [];
@@ -95,7 +97,8 @@ export async function relief(x, z, online) {
     return tile?.[(j & 255) * 256 + (i & 255)];
   }
   return (a, b) => {
-    const [u, v] = pixel(a, b);
+    const [raw, v] = pixel(a, b);
+    const u = wrap(raw);
     const i = Math.floor(u),
       j = Math.floor(v),
       dx = u - i,

@@ -1,14 +1,9 @@
+import { coords, project, unwrap } from "./projection.js";
 import { cached, remember } from "./cache.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 const count = 2 ** 14;
 const rad = Math.PI / 180;
-export function coords(x, z) {
-  return [
-    -77.8595 + (0.695 * x + 0.719 * z - 214) / 84400,
-    40.793 - (0.719 * x - 0.695 * z - 123) / 111060,
-  ];
-}
 export function mercator(x, z) {
   const [lon, lat] = coords(x, z);
   if (Math.abs(lat) > 85) throw Error("Beyond Mercator coverage");
@@ -18,13 +13,10 @@ export function mercator(x, z) {
   ];
 }
 function local(u, v) {
-  const x = ((u * 360) / count - 180 + 77.8595) * 84400 + 214;
-  const z =
-    (40.793 - Math.atan(Math.sinh(Math.PI * (1 - (2 * v) / count))) / rad) *
-      111060 +
-    123;
-  const scale = 0.695 ** 2 + 0.719 ** 2;
-  return [(0.695 * x + 0.719 * z) / scale, (0.719 * x - 0.695 * z) / scale];
+  return project(
+    (u * 360) / count - 180,
+    Math.atan(Math.sinh(Math.PI * (1 - (2 * v) / count))) / rad,
+  );
 }
 const cache = new Map();
 let template,
@@ -93,7 +85,7 @@ async function read(i, j, online) {
           const x = (Math.min(...xs) + Math.max(...xs)) / 2,
             z = (Math.min(...zs) + Math.max(...zs)) / 2;
           const [u, v] = mercator(x, z);
-          if (Math.floor(u) === i && Math.floor(v) === j)
+          if (Math.floor(unwrap(u, i, count)) === i && Math.floor(v) === j)
             blocks.push({
               x,
               z,
@@ -122,7 +114,9 @@ export async function streets(x, z, online) {
       [-12, 112],
       [112, 112],
     ].map(([a, b]) => mercator(x + a, z + b));
-    const us = corners.map((p) => Math.floor(p[0])),
+    const us = corners.map((p) =>
+        Math.floor(unwrap(p[0], corners[0][0], count)),
+      ),
       vs = corners.map((p) => Math.floor(p[1]));
     const requests = [];
     for (let i = Math.min(...us); i <= Math.max(...us); i++)

@@ -32,7 +32,14 @@ try {
     await press("k");
     return p.evaluate(() => JSON.parse(localStorage.district1));
   }
+  await press("g");
   await run(4);
+  assert.match(
+    await p.locator("#gps").innerText(),
+    /40\.79411, -77\.86204 \/ 226/,
+  );
+  await press("g");
+  assert(await p.locator("#gps").isHidden());
   await p.screenshot({ path: "dist/start.png" });
   await press("e");
   await p.keyboard.down("a");

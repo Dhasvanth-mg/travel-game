@@ -6,7 +6,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "npm run build && node tests/drive.js && node tests/terrain.js && node tests/play.js && node tests/distance.js",
+    "test": "npm run build && node tests/projection.js && node tests/drive.js && node tests/terrain.js && node tests/play.js && node tests/distance.js",
     "build": "node tools/build.js",
     "test:live": "npm run build && node tests/realtime.js",
     "test:online": "npm run build && node tests/online.js",
@@ -28,6 +28,7 @@
     "@mapbox/vector-tile": "^3.0.0",
     "cannon-es": "^0.20.0",
     "esbuild": "^0.28.2",
+    "geographiclib-geodesic": "^2.2.0",
     "pbf": "^5.2.1",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",

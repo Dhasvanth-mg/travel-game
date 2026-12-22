@@ -1,3 +1,4 @@
+import { navigation } from "./projection.js";
 import { sharedSession } from "./session.js";
 import { drive } from "./drivetrain.js";
 import * as T from "three";
@@ -158,6 +159,7 @@ onkeydown = (e) => {
     if (audio.paused) audio.play();
     else audio.pause();
   }
+  if (k === "g") el("gps").hidden = !el("gps").hidden;
   if (k === "f") fog = !fog;
   if (k === "t") dusk = !dusk;
   if (k === "r") {
@@ -187,6 +189,7 @@ renderer.domElement.onpointermove = (e) => {
 };
 let last = performance.now(),
   acc = 0;
+let nextFix = 0;
 function frame(t) {
   if (
     !stream(
@@ -253,6 +256,20 @@ function frame(t) {
       " / " +
       Math.round(drive.rpm) +
       " rpm";
+  if (!el("gps").hidden && t >= nextFix) {
+    const heading = walking
+      ? yaw
+      : new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
+    const { lat, lon, bearing } = navigation(focus.x, focus.z, heading);
+    el("gps").textContent =
+      lat.toFixed(5) +
+      ", " +
+      lon.toFixed(5) +
+      " / " +
+      String(Math.round(bearing) % 360).padStart(3, "0") +
+      String.fromCharCode(176);
+    nextFix = t + 150;
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
