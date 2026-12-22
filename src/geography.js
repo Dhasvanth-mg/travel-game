@@ -1,3 +1,4 @@
+import { cached, remember } from "./cache.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 const count = 2 ** 14;
@@ -36,16 +37,24 @@ async function request(url) {
   if (!r.ok) throw Error("Map HTTP " + r.status);
   return r;
 }
-async function read(i, j) {
+async function read(i, j, online) {
   const key = i + "," + j;
   if (cache.has(key)) return cache.get(key);
-  const url = template
-    .replace("{z}", 14)
-    .replace("{x}", ((i % count) + count) % count)
-    .replace("{y}", j);
-  const data = new VectorTile(
-    new PbfReader(new Uint8Array(await (await request(url)).arrayBuffer())),
-  );
+  const id = "osm14/" + key;
+  const stored = await cached(id);
+  let bytes = stored;
+  if (!bytes) {
+    if (!online || Date.now() < retry) return null;
+    template ??= request("https://tiles.openfreemap.org/planet")
+      .then((r) => r.json())
+      .then((t) => t.tiles[0]);
+    const url = (await template)
+      .replace("{z}", 14)
+      .replace("{x}", ((i % count) + count) % count)
+      .replace("{y}", j);
+    bytes = await (await request(url)).arrayBuffer();
+  }
+  const data = new VectorTile(new PbfReader(new Uint8Array(bytes)));
   const roads = [],
     blocks = [];
   for (const name of ["transportation", "building"]) {
@@ -99,18 +108,14 @@ async function read(i, j) {
       }
     }
   }
+  if (!stored) await remember(id, bytes);
   const result = { roads, blocks };
   cache.set(key, result);
   if (cache.size > 12) cache.delete(cache.keys().next().value);
   return result;
 }
-export async function streets(x, z) {
-  if (Date.now() < retry) return null;
+export async function streets(x, z, online) {
   try {
-    if (!template)
-      template = (
-        await (await request("https://tiles.openfreemap.org/planet")).json()
-      ).tiles[0];
     const corners = [
       [-12, -12],
       [112, -12],
@@ -122,8 +127,9 @@ export async function streets(x, z) {
     const requests = [];
     for (let i = Math.min(...us); i <= Math.max(...us); i++)
       for (let j = Math.min(...vs); j <= Math.max(...vs); j++)
-        requests.push(read(i, j));
+        requests.push(read(i, j, online));
     const tiles = await Promise.all(requests);
+    if (tiles.some((t) => !t)) return null;
     return {
       roads: tiles.flatMap((t) =>
         t.roads.filter(

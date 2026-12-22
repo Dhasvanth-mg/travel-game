@@ -68,7 +68,7 @@ export function district(scene) {
     if (!busy && next) {
       busy = true;
       const anchors = [];
-      if (online) {
+      {
         const [i, j] = next.split(",").map(Number);
         for (let a = -1; a <= 1; a++)
           for (let b = -1; b <= 1; b++) {
@@ -135,7 +135,7 @@ export function district(scene) {
     display.dataset.relief = current?.relief ?? "loading";
     const label =
       {
-        map: "OSM LIVE",
+        map: online ? "OSM" : "OSM CACHED",
         local: "STATE COLLEGE",
         fallback: "OFFLINE FALLBACK",
         procedural: "PROCEDURAL",

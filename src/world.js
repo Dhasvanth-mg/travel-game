@@ -146,8 +146,8 @@ self.onmessage = async ({ data: { key, online, anchors } }) => {
   const outside = Math.max(Math.abs(x + 50), Math.abs(z + 50)) > 200;
   const distance = Math.max(Math.abs(x + 50), Math.abs(z + 50));
   let [geo, measured] = await Promise.all([
-    online && outside ? streets(x, z) : null,
-    online && distance >= 550 ? relief(x, z).catch(() => null) : null,
+    outside ? streets(x, z, online) : null,
+    distance >= 550 ? relief(x, z, online).catch(() => null) : null,
   ]);
   const sample = matchEdges(measured ?? elevation, anchors);
   let tile;

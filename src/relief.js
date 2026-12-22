@@ -1,3 +1,4 @@
+import { cached, remember } from "./cache.js";
 import { mercator } from "./geography.js";
 import { elevation } from "./terrain.js";
 import terrain from "../data/terrain.json" with { type: "json" };
@@ -8,23 +9,32 @@ function pixel(x, z) {
 }
 const cache = new Map();
 let retry = 0;
-async function raster(i, j) {
+async function raster(i, j, online) {
   const key = i + "," + j;
   if (cache.has(key)) return cache.get(key);
-  if (Date.now() < retry) return null;
+  const id = "terrarium13/" + key;
+  const stored = await cached(id);
+  let bytes = stored;
   try {
-    const r = await fetch(
-      "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/" +
-        (((i % 8192) + 8192) % 8192) +
-        "/" +
-        j +
-        ".png",
-      { credentials: "omit", signal: AbortSignal.timeout(5000) },
+    if (!bytes) {
+      if (!online || Date.now() < retry) return null;
+      const r = await fetch(
+        "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/" +
+          (((i % 8192) + 8192) % 8192) +
+          "/" +
+          j +
+          ".png",
+        { credentials: "omit", signal: AbortSignal.timeout(5000) },
+      );
+      if (!r.ok) throw Error("Elevation HTTP " + r.status);
+      bytes = await r.arrayBuffer();
+    }
+    const image = await createImageBitmap(
+      new Blob([bytes], { type: "image/png" }),
+      {
+        colorSpaceConversion: "none",
+      },
     );
-    if (!r.ok) throw Error("Elevation HTTP " + r.status);
-    const image = await createImageBitmap(await r.blob(), {
-      colorSpaceConversion: "none",
-    });
     const ctx = new OffscreenCanvas(256, 256).getContext("2d");
     ctx.drawImage(image, 0, 0);
     image.close();
@@ -37,6 +47,7 @@ async function raster(i, j) {
         data[4 * n + 2] / 256 -
         32768 -
         terrain.base;
+    if (!stored) await remember(id, bytes);
     cache.set(key, heights);
     if (cache.size > 12) cache.delete(cache.keys().next().value);
     return heights;
@@ -53,7 +64,7 @@ export function blend(x, z, height) {
   );
   return elevation(x, z) + (height - elevation(x, z)) * t * t * (3 - 2 * t);
 }
-export async function relief(x, z) {
+export async function relief(x, z, online) {
   const corners = [
     [-120, -120],
     [-120, 220],
@@ -74,7 +85,9 @@ export async function relief(x, z) {
       j <= Math.floor((Math.max(...vs) + 1) / 256);
       j++
     )
-      jobs.push(raster(i, j).then((data) => tiles.set(i + "," + j, data)));
+      jobs.push(
+        raster(i, j, online).then((data) => tiles.set(i + "," + j, data)),
+      );
   await Promise.all(jobs);
   if ([...tiles.values()].some((v) => !v)) return null;
   function sample(i, j) {
