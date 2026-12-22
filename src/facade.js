@@ -1,0 +1,97 @@
+import * as T from "three";
+
+// One reusable wall texture per finish. Each repeat covers three bays and two floors.
+const finishes = [
+  ["#a45d43", "#643f31", "#eddbc2", "#365063"],
+  ["#d8c6a6", "#a99a80", "#5b5041", "#324858"],
+  ["#7e4537", "#503932", "#dcc6a9", "#294758"],
+  ["#d2d0c4", "#bcb9aa", "#344352", "#477182"],
+];
+const textures = new Map();
+export function facadeTexture(key) {
+  if (textures.has(key)) return textures.get(key);
+  const variant = Number(key.at(-1));
+  const [wall, joint, frame, pane] = finishes[variant];
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  function rect(color, x, y, w, h) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+  rect(joint, 0, 0, 768, 512);
+  const brick = variant % 2 === 0;
+  const course = brick ? 8 : 32;
+  for (let y = 0; y < 512; y += course) {
+    const w = brick ? 22 : 96;
+    for (let x = (((y / course) % 2) * -w) / 2; x < 768; x += w) {
+      rect(wall, x, y, w - 1, course - 1);
+      rect(
+        "rgba(33,14,5," +
+          0.09 * (0.5 + 0.5 * Math.sin(x * 21.9 + y * 31)) +
+          ")",
+        x,
+        y,
+        w - 1,
+        course - 1,
+      );
+    }
+  }
+  for (let row = 0; row < 2; row++) {
+    const y = row * 256;
+    for (let j = 0; j < 3; j++) {
+      const width = [124, 142, 106, 210][variant];
+      const x = j * 256 + (256 - width) / 2;
+      rect("#181c2144", x + 3, y + 51, width, 151);
+      rect(frame, x - 5, y + 43, width + 10, 153);
+      rect("#202729", x, y + 48, width, 144);
+      rect(pane, x + 5, y + 54, width - 10, 132);
+      rect("#152e4355", x + 5, y + 148, width - 10, 38);
+      ctx.fillStyle = "#d6e8f124";
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + 55);
+      ctx.lineTo(x + width - 5, y + 55);
+      ctx.lineTo(x + 5, y + 128);
+      ctx.fill();
+      if ((row + j + variant) % 3 === 0)
+        rect("#c9c7baba", x + 5, y + 54, width - 10, 36 + row * 14);
+      rect(frame, x + width / 2 - 2, y + 49, 4, 139);
+      rect(frame, x, y + 92, width, 5);
+      rect("#2c211950", x - 10, y + 192, width + 20, 12);
+      rect("#dfd2bd", x - 10, y + 189, width + 20, 7);
+      rect("#2c211940", x - 7, y + 39, width + 14, 10);
+      rect(frame, x - 9, y + 34, width + 18, 7);
+    }
+  }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 4;
+  textures.set(key, map);
+  return map;
+}
+
+// Keep windows upright on angled streets and assign complete bays to each wall.
+export const wallUV = {
+  generateTopUV() {
+    return Array.from({ length: 3 }, () => new T.Vector2(0.01, 0.01));
+  },
+  generateSideWallUV(_, points, a, b, c) {
+    const length = Math.hypot(
+      points[a * 3] - points[b * 3],
+      points[a * 3 + 1] - points[b * 3 + 1],
+    );
+    const h = points[c * 3 + 2] - points[a * 3 + 2];
+    const width =
+      length < 1.4 ? 0.02 : Math.max(1, Math.round(length / 3.35)) / 3;
+    const top = 1,
+      bottom = top - h / 6.4;
+    return [
+      new T.Vector2(0, bottom),
+      new T.Vector2(width, bottom),
+      new T.Vector2(width, top),
+      new T.Vector2(0, top),
+    ];
+  },
+};

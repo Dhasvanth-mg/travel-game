@@ -1,3 +1,5 @@
+import { wallUV } from "./facade.js";
+import { plantings, details } from "./streetscape.js";
 import { clipRoad } from "./routes.js";
 import { relief, matchEdges } from "./relief.js";
 import { streets } from "./geography.js";
@@ -19,8 +21,26 @@ data.blocks.forEach((b, i) => {
   const pts = b.map(local);
   const key = keyAt(center(pts.map((p) => p[0])), center(pts.map((p) => p[1])));
   if (!lots.has(key)) lots.set(key, []);
-  lots.get(key).push({ pts, i });
+  lots
+    .get(key)
+    .push({ pts, i, height: data.floors[i] ? data.floors[i] * 3.2 : null });
 });
+const props = new Map();
+const trees = plantings(
+  roads,
+  data.blocks.map((b) => b.map(local)),
+  data.trees.map(local),
+);
+for (const [kind, points] of [
+  ["tree", trees],
+  ["lamp", data.lamps.map(local)],
+]) {
+  points.forEach(([u, v], seed) => {
+    const key = keyAt(u, v);
+    if (!props.has(key)) props.set(key, []);
+    props.get(key).push({ u, v, kind, seed });
+  });
+}
 export function generate(key, geo, sample) {
   const [x, z] = key.split(",").map((n) => Number(n) * size);
   const ox = x,
@@ -36,6 +56,7 @@ export function generate(key, geo, sample) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
+  details(x, z, props.get(key) ?? [], sample, add, slab);
   const outlines = [];
   const segments = geo?.roads ?? [...roads];
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
@@ -96,10 +117,14 @@ export function generate(key, geo, sample) {
       pts.map(([x, z]) => new T.Vector2(x - ox, oz - z)),
     );
     add(
-      new T.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false })
+      new T.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: false,
+        UVGenerator: wallUV,
+      })
         .rotateX(-Math.PI / 2)
         .translate(0, base, 0),
-      [0xba745c, 0xd6bd9a, 0x997065, 0xe3dacc][i % 4],
+      "facade" + (i % 4),
     );
     for (let j = 1; j < pts.length; j++) {
       let [x, z] = pts[j - 1],
@@ -108,18 +133,39 @@ export function generate(key, geo, sample) {
         a = Math.atan2(x - u, z - v);
       if (l < 0.05) continue;
       box((x + u) / 2, base + h / 2, (z + v) / 2, 0.24, h, l, a);
-      if (l > 3)
-        for (let y = 2; y < h; y += 3)
+      if (l > 1.4) {
+        slab(
+          (x + u) / 2,
+          base + h - 0.12,
+          (z + v) / 2,
+          0.47,
+          0.24,
+          l + 0.12,
+          0xeee0cd,
+          a,
+        );
+        slab(
+          (x + u) / 2,
+          base + h - 0.33,
+          (z + v) / 2,
+          0.27,
+          0.17,
+          l + 0.05,
+          0x534944,
+          a,
+        );
+        if (l > 6)
           slab(
             (x + u) / 2,
-            base + y,
+            base + 1.43,
             (z + v) / 2,
-            0.19,
-            1.45,
-            l - 0.8,
-            0x345065,
+            0.31,
+            2.86,
+            l,
+            0x716b61,
             a,
           );
+      }
     }
   });
   // Roadside pavilion with an open central entrance.

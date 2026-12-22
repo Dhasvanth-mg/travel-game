@@ -1,3 +1,4 @@
+import { facadeTexture } from "./facade.js";
 import { inventory, clearCache } from "./cache.js";
 import * as T from "three";
 import { installGround, size } from "./terrain";
@@ -24,7 +25,11 @@ function mount(scene, tile) {
     const mesh = new T.Mesh(
       g,
       new T.MeshStandardMaterial(
-        m.color === null ? { map } : { color: m.color },
+        m.color === null
+          ? { map }
+          : typeof m.color === "string"
+            ? { map: facadeTexture(m.color) }
+            : { color: m.color },
       ),
     );
     mesh.castShadow = m.color !== null;

@@ -69,12 +69,16 @@ export function pavement(segments, left, top) {
   const ctx = canvas.getContext("2d");
   ctx.scale(512 / size, 512 / size);
 
-  ctx.fillStyle = "#92a875";
+  ctx.fillStyle = "#809f58";
   ctx.fillRect(0, 0, size, size);
   for (const [width, color, offset] of [
-    [15, "#bdb6a4", 0],
-    [12, "#424956", 0],
-    [0.22, "#ffcc65", 0],
+    [16, "#797969", 0],
+    [15.8, "#c9c5b8", 0],
+    [12.5, "#e4ded2", 0],
+    [12.2, "#313940", 0],
+    [12, "#41464b", 0],
+    [0.17, "#ffc54b", -0.19],
+    [0.17, "#ffc54b", 0.19],
     [0.2, "#ece6d2", 5.4],
     [0.2, "#ece6d2", -5.4],
   ]) {

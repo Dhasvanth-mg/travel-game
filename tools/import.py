@@ -1,19 +1,46 @@
-import xml.etree.ElementTree as ET, json, math
-root=ET.parse("region.osm")
-origin=(-77.8595,40.793)
-nodes={n.get("id"):[round((float(n.get("lon"))-origin[0])*84400,2),round((origin[1]-float(n.get("lat")))*111060,2)] for n in root.findall("node")}
-roads=[]
-blocks=[]
+"""Extract the small State College sample. Run from the repository root."""
+import json
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+root = ET.parse("region.osm")
+origin = (-77.8595, 40.793)
+nodes = {}
+trees, lamps = [], []
+roads, blocks, floors = [], [], []
+
+
+def tags(element):
+    return {tag.get("k"): tag.get("v") for tag in element.findall("tag")}
+
+
+for node in root.findall("node"):
+    east = round((float(node.get("lon")) - origin[0]) * 84400, 2)
+    south = round((origin[1] - float(node.get("lat"))) * 111060, 2)
+    point = [east, south]
+    nodes[node.get("id")] = point
+    props = tags(node)
+    if props.get("natural") == "tree":
+        trees.append(point)
+    if props.get("highway") == "street_lamp":
+        lamps.append(point)
+
 for way in root.findall("way"):
-    tags={t.get("k"):t.get("v") for t in way.findall("tag")}
-    points=[nodes[n.get("ref")] for n in way.findall("nd")]
-    if "building" in tags and len(points)>3 and max(abs(v) for p in points for v in p)<340:
+    props = tags(way)
+    points = [nodes[n.get("ref")] for n in way.findall("nd")]
+    if ("building" in props and len(points) > 3
+            and max(abs(v) for p in points for v in p) < 340):
         blocks.append(points)
-    if tags.get("highway") in "primary secondary tertiary residential unclassified trunk".split():
-        for a,b in zip(points,points[1:]):
-            if max(abs(v) for p in [a,b] for v in p)<400:
-                roads.append([a,b,tags.get("name","")])
-print(len(roads),len(blocks))
-for r in sorted(roads,key=lambda r:math.dist(*r[:2]),reverse=True)[:10]:print(r)
-with open("data/downtown.json","w") as f:
-    json.dump(dict(origin=origin,roads=roads,blocks=blocks),f)
+        levels = props.get("building:levels", "")
+        floors.append(int(levels) if levels.isdecimal() and 0 < int(levels) <= 100 else None)
+    if props.get("highway") in "primary secondary tertiary residential unclassified trunk".split():
+        for a, b in zip(points, points[1:]):
+            if max(abs(v) for p in [a, b] for v in p) < 400:
+                roads.append([a, b, props.get("name", "")])
+
+print(len(roads), "segments,", len(blocks), "buildings,", sum(map(bool, floors)),
+      "known floor counts,", len(trees), "trees,", len(lamps), "lamps")
+Path("data/downtown.json").write_text(json.dumps(dict(
+    origin=origin, roads=roads, blocks=blocks, floors=floors, trees=trees, lamps=lamps
+)), encoding="utf8")
+
