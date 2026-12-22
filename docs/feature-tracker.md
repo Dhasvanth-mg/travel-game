@@ -80,4 +80,4 @@ Visual overhaul outcome. Built: bloom, grade, vignette and speed blur; new day a
 
 Follow-up (2026-12-22): commit and push automatically. Scope: commit the visual overhaul and push branch feel-teleport-buildings to origin; keep committing and pushing finished work from here on. main is not merged. Acceptance: remote branch matches local, no API key in any pushed commit.
 
-Follow-up (2026-12-22): merge and push. Scope: fast-forward main to feel-teleport-buildings and push it. Acceptance: origin/main matches local main. Status: in progress.
+Follow-up (2026-12-22): merge and push. Scope: fast-forward main to feel-teleport-buildings and push it. Acceptance: origin/main matches local main. Status: done; origin/main matched local main after the push. No code changed in the merge, so no tests were rerun.
