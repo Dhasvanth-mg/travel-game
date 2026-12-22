@@ -1,7 +1,19 @@
 import { spec, drive, transmission } from "./drivetrain.js";
 import * as C from "cannon-es";
 const V = C.Vec3;
-export const world = new C.World({ gravity: new V(0, -9.81, 0) });
+// Cannon can reject both adjacent triangles on a shared edge. Retry a
+// missed suspension ray a fraction of a millimetre inside the next face.
+export class DrivingWorld extends C.World {
+  rayTest(from, to, result) {
+    super.rayTest(from, to, result);
+    if (!(result instanceof C.RaycastResult) || result.hasHit || to.y >= from.y)
+      return;
+    const offset = new V(0.0002, 0, 0.0001);
+    super.rayTest(from.vadd(offset), to.vadd(offset), result);
+    if (result.hasHit) result.hitPointWorld.vsub(offset, result.hitPointWorld);
+  }
+}
+export const world = new DrivingWorld({ gravity: new V(0, -9.81, 0) });
 world.broadphase = new C.SAPBroadphase(world);
 export function box(x, y, z, w, h, d, angle = 0, mass = 0) {
   const b = new C.Body({

@@ -1,3 +1,4 @@
+import { DrivingWorld } from "../src/physics.js";
 import { ground, elevation, installGround } from "../src/terrain.js";
 import * as C from "cannon-es";
 import assert from "node:assert/strict";
@@ -47,8 +48,18 @@ for (const x of [500, 600, 700, 800]) {
         assert.equal(a.getComponent(j * 11 + 10, c), b.getComponent(j * 11, c));
     }
   }
-  const testWorld = new C.World();
+  const testWorld = new DrivingWorld();
   installGround(testWorld, x, 0, left.attributes.position.array);
+  const vertex = new C.RaycastResult();
+  testWorld.rayTest(
+    new C.Vec3(x + 50, 100, 50),
+    new C.Vec3(x + 50, -100, 50),
+    vertex,
+  );
+  assert(
+    vertex.hasHit &&
+      Math.abs(vertex.hitPointWorld.y - measured(x + 50, 50)) < 0.001,
+  );
   const hit = new C.RaycastResult();
   assert(
     testWorld.raycastClosest(
