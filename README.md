@@ -60,3 +60,9 @@ I opens the garage. Drag to rotate the preview, choose body and wheel colors, an
 Select a load in the garage, then press O at a standstill to start a delivery to a reachable waypoint or a nearby street. Stop within 9 m and press O again to unload. X cancels and releases the cargo. Cargo changes chassis mass and rear axle loading. The load is simulated inside the car. K and L include active jobs, fuel, odometer, tuning, component wear and the latest 24 dent events. R starts a fresh stock drive.
 
 Run npm run test:sandbox to check weather, garage changes and a driven delivery offline.
+
+## Instant replay
+
+Press Q after driving. The buffer keeps the last 30 simulation seconds by default. Choose 10, 30 or 60 seconds from Escape. Space toggles playback, arrow keys step through samples and the speed chart seeks through the drive. Use Chase, Front, Drone or Orbit. Drag to orbit and scroll to change distance. Collision and damage markers jump to the event. Save PNG exports the current rendered view. Save replay overwrites one local browser slot. Open it from the pause menu in the same geographic frame.
+
+Playback records car, wheels, lights and nearby traffic poses at up to 30 samples per second. It pauses live physics, uses the currently loaded car appearance and weather, and can wait for map tiles. It does not record audio, pedestrians, historical deformation or on-foot exploration. Returning to the game resumes the live simulation.

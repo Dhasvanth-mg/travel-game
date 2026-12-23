@@ -1,3 +1,4 @@
+import { playback } from "./replay.js";
 import { garage, payload } from "./garage.js";
 import { setup } from "./setup.js";
 import {
@@ -151,6 +152,24 @@ const photoreal = googleBuildings(
   message,
 );
 if (away) document.getElementById("photos").hidden = true;
+const replay = playback({
+  scene,
+  renderer,
+  stream,
+  terrainRoot,
+  camera,
+  body,
+  wheels,
+  origin,
+  others,
+  lighting,
+  post,
+  audioFx,
+  message,
+  dashboard,
+  windows,
+  lights,
+});
 const struck = new WeakMap();
 car.addEventListener("collide", ({ body: other, contact }) => {
   const speed = Math.abs(contact.getImpactVelocityAlongNormal());
@@ -165,13 +184,16 @@ car.addEventListener("collide", ({ body: other, contact }) => {
   struck.set(other, now);
   audioFx.impact(speed);
   const turn = car.quaternion.inverse();
-  harm.hit(
+  const severity = harm.hit(
     new T.Vector3().copy(turn.vmult(mine ? contact.ri : contact.rj)),
     new T.Vector3().copy(turn.vmult(into)),
     speed,
   );
+  replay.impact(speed, severity > 0);
 });
-onpointerdown = () => audioFx.start();
+onpointerdown = () => {
+  if (!menu.open && !replay.active()) audioFx.start();
+};
 const compare = streetView(scene, renderer, lighting, stream, terrainRoot, [
   body,
   ...wheels,
@@ -184,9 +206,13 @@ el("pause").onclick = () => {
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
+el("showReplay").onclick = () => {
+  menu.close();
+  replay.open();
+};
 menu.onclose = () => {
   el("pause").blur();
-  audioFx.quiet(false);
+  if (!replay.active()) audioFx.quiet(false);
   keys = {};
 };
 function toggleAudio() {
@@ -223,6 +249,7 @@ function restore(s) {
   plan.state.waypoint = s.waypoint ?? null;
   shop.restore(s.setup);
   trip.restore(s.trip);
+  replay.clear();
   harm.restore(s.damage);
   others.clear();
   nextFix = 0;
@@ -278,6 +305,7 @@ if (sessionStorage.restore) {
 }
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
+  if (replay.active()) return replay.key(e);
   if (menu.open || el("garage").open) return;
   if (e.target.id === "place") return;
   if (e.target.id === "googleKey") return;
@@ -322,6 +350,11 @@ onkeydown = (e) => {
       mode(true);
       message("On foot · Drag to look");
     } else message("Stop before exiting");
+  }
+  if (k === "q") {
+    keys = {};
+    replay.open();
+    return;
   }
   if (k === "i") {
     el("pause").click();
@@ -388,7 +421,18 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 onblur = () => (keys = {});
+renderer.domElement.addEventListener(
+  "wheel",
+  (event) => {
+    if (!replay.active()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    replay.zoom(event.deltaY);
+  },
+  { capture: true, passive: false },
+);
 renderer.domElement.onpointermove = (e) => {
+  if (replay.active()) return replay.look(e);
   if (e.buttons !== 1) return;
   yaw -= e.movementX * 0.005;
   const orbit = !walking && view.mode === 0;
@@ -486,6 +530,12 @@ function land() {
   message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
 }
 function frame(t) {
+  if (replay.active()) {
+    last = t;
+    replay.frame(t, dusk || climate.weather !== "Clear");
+    requestAnimationFrame(frame);
+    return;
+  }
   const ready =
     !menu.open &&
     stream(
@@ -653,6 +703,7 @@ function frame(t) {
     el("status").textContent = skyLabel() + "   /   " + others.report();
   }
   el("stream").dataset.traffic = others.count();
+  if (!walking) replay.record(elapsed, speed, drive.braking, drive.gear < 0);
   post.render(rush);
   requestAnimationFrame(frame);
 }

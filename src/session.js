@@ -4,12 +4,12 @@ const database = new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error);
 });
-async function transfer(value) {
+export async function transfer(value, key = "last") {
   const db = await database;
   return new Promise((resolve, reject) => {
     const tx = db.transaction("saves", value ? "readwrite" : "readonly");
     const store = tx.objectStore("saves");
-    const request = value ? store.put(value, "last") : store.get("last");
+    const request = value ? store.put(value, key) : store.get(key);
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = () => reject(tx.error);
   });

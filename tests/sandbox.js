@@ -159,6 +159,55 @@ try {
   assert.equal((await save()).setup.payload, 0);
   assert.equal(await p.evaluate(() => localStorage.deliveredKg), "480");
   await shot("delivered");
+  const parked = await save();
+  await key("q");
+  await run(3);
+  assert(await p.locator("#replay").isVisible());
+  await key("Space");
+  await run(2);
+  const time = async () => Number(await p.locator("#timeline").inputValue());
+  const frozen = await time();
+  await run(2);
+  assert.equal(await time(), frozen);
+  await key("ArrowRight");
+  await run(1);
+  assert((await time()) > frozen);
+  await p.selectOption("#replayRate", ".25");
+  await p.selectOption("#replayCamera", "Drone");
+  await p.locator("#timeline").evaluate((el) => {
+    el.value = Number(el.max) * 0.55;
+    el.dispatchEvent(new Event("input"));
+  });
+  await run(2);
+  await shot("replay");
+  await key("Space");
+  await run(4);
+  assert((await time()) > frozen);
+  await click("#saveReplay");
+  await p.waitForFunction(
+    () => document.getElementById("saveReplay").innerText === "Saved",
+    null,
+    { polling: 100 },
+  );
+  const download = p.waitForEvent("download");
+  await click("#photoMode");
+  await run(1);
+  await (await download).saveAs("dist/replay-frame.png");
+  await key("q");
+  const resumed = await save();
+  assert.deepEqual(resumed.car, parked.car);
+  assert.deepEqual(resumed.setup, parked.setup);
+  await run(2);
+  await key("r");
+  await run(2);
+  await key("Escape");
+  await click("#loadReplay");
+  await p.waitForSelector("#replay");
+  await run(2);
+  assert(Number(await p.getAttribute("#timeline", "max")) > 5);
+  await key("Escape");
+  await run(1);
+  assert(Math.abs((await save()).car.position.z) < 1);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

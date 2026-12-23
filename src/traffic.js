@@ -202,7 +202,9 @@ export function traffic(scene, stream, { honk = () => {} } = {}) {
       const y = surface({ x: p.x, y: p.road, z: p.z });
       if (!Number.isFinite(y)) continue;
       car.speed = speedFor(edge.kind, level) * 0.6;
-      car.mesh = models[(Math.random() * models.length) | 0].clone();
+      const modelIndex=(Math.random()*models.length)|0;
+      car.mesh=models[modelIndex].clone();
+      car.mesh.userData.modelIndex=modelIndex;
       car.body = new C.Body({
         type: C.Body.KINEMATIC,
         material: world.defaultMaterial,
@@ -660,5 +662,6 @@ export function traffic(scene, stream, { honk = () => {} } = {}) {
     report,
     count: () => cars.length,
     cars: () => cars,
+    replica: i=>models[i].clone(),
   };
 }
