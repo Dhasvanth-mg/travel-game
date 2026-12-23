@@ -1,11 +1,9 @@
 import * as T from "three";
-import { TilesRenderer } from "3d-tiles-renderer";
-import {
-  GoogleCloudAuthPlugin,
-  GLTFExtensionsPlugin,
-} from "3d-tiles-renderer/plugins";
+import { TilesRenderer, WGS84_ELLIPSOID } from "3d-tiles-renderer";
+import { GoogleCloudAuthPlugin } from "3d-tiles-renderer/core/plugins";
+import { GLTFExtensionsPlugin } from "3d-tiles-renderer/plugins";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { origin } from "./projection.js";
+import { coords } from "./projection.js";
 import { closest } from "./routes.js";
 import { inside } from "./passage.js";
 import terrain from "../data/terrain.json" with { type: "json" };
@@ -18,56 +16,76 @@ import {
   SHIFT_STEP,
 } from "./hybrid.js";
 
-// Matches the axes used by projection.js.
-const length = Math.hypot(0.695, 0.719);
-const EAST = 0.695 / length,
-  SOUTH = 0.719 / length;
-
-// Rotation and translation taking Earth-centred metres to the local world.
-function localFrame() {
-  const [lat, lon] = origin().map((v) => (v * Math.PI) / 180);
-  const sin = Math.sin(lat),
-    cos = Math.cos(lat),
-    sl = Math.sin(lon),
-    cl = Math.cos(lon);
-  const e = new T.Vector3(-sl, cl, 0),
-    n = new T.Vector3(-sin * cl, -sin * sl, cos),
-    up = new T.Vector3(cos * cl, cos * sl, sin);
-  const e2 = 0.00669437999014,
-    radius = 6378137 / Math.sqrt(1 - e2 * sin * sin);
-  const at = new T.Vector3(
-    radius * cos * cl,
-    radius * cos * sl,
-    radius * (1 - e2) * sin,
-  );
-  const x = e.clone().multiplyScalar(-EAST).addScaledVector(n, SOUTH),
-    z = e.clone().multiplyScalar(SOUTH).addScaledVector(n, EAST);
-  return new T.Matrix4().set(
-    ...[x.x, x.y, x.z, -x.dot(at)],
-    ...[up.x, up.y, up.z, -up.dot(at)],
-    ...[z.x, z.y, z.z, -z.dot(at)],
-    ...[0, 0, 0, 1],
+// The driving world is flat. A single Earth tangent drops nearly 200 m after
+// a 50 km drive, enough to break height alignment. Orient a local tangent from
+// the game's own projection, including the change of heading along the route.
+export function localFrame(anchorX, anchorZ) {
+  const radians = (x, z) => coords(x, z).reverse().map(T.MathUtils.degToRad);
+  const at = radians(anchorX, anchorZ);
+  const ellipsoid = WGS84_ELLIPSOID;
+  const point = ellipsoid.getCartographicToPosition(...at, 0, new T.Vector3());
+  const up = ellipsoid.getCartographicToNormal(...at, new T.Vector3());
+  const right = ellipsoid
+    .getCartographicToPosition(
+      ...radians(anchorX + 1, anchorZ),
+      0,
+      new T.Vector3(),
+    )
+    .sub(point);
+  const z = right.cross(up).normalize();
+  const x = new T.Vector3().crossVectors(up, z);
+  const matrix = new T.Matrix4().makeBasis(x, up, z).transpose();
+  return matrix.setPosition(
+    anchorX - x.dot(point),
+    -up.dot(point),
+    anchorZ - z.dot(point),
   );
 }
 
-// Outside its 3D cities Google serves flat satellite imagery. Real 3D has
-// walls, so neighbouring samples jump in height; draped hills do not.
+// Look for abrupt steps relative to the local slope. A constant steep grade
+// or one isolated spike should not hide all of the game's buildings.
 export function isSolid(heights, width) {
-  let walls = 0;
+  const slopes = [[], []];
   heights.forEach((y, i) => {
-    if (y === undefined) return;
-    for (const j of [i % width < width - 1 ? i + 1 : -1, i + width])
-      if (heights[j] !== undefined && Math.abs(heights[j] - y) > 6) walls++;
+    if (!Number.isFinite(y)) return;
+    if (i % width < width - 1 && Number.isFinite(heights[i + 1]))
+      slopes[0].push(heights[i + 1] - y);
+    if (Number.isFinite(heights[i + width]))
+      slopes[1].push(heights[i + width] - y);
   });
+  let walls = 0;
+  for (const steps of slopes) {
+    if (!steps.length) continue;
+    const slope = rank(steps, 0.5);
+    for (const step of steps)
+      if (Math.abs(step) > 6 && Math.abs(step - slope) > 6) walls++;
+  }
   return walls >= 5;
+}
+
+// Hold through a brief gap while turning the camera. Continue checking even
+// after the first successful fit, so model coverage works in both directions.
+export function coverage() {
+  let started, last;
+  return (now, solid, visible = true) => {
+    started ??= now;
+    if (solid) last = now;
+    if (last !== undefined && now - last < 5500)
+      return visible ? "active" : "loading";
+    return last !== undefined || now - started >= 15000
+      ? "unavailable"
+      : "loading";
+  };
 }
 
 // Draws Google's tiles from straight above or below into a grid of heights.
 const AREA = 320,
   PIXELS = 160;
-function heightProbe(renderer) {
+export function heightProbe(renderer) {
   const target = new T.WebGLRenderTarget(PIXELS, PIXELS, {
-    type: T.FloatType,
+    // RGBA8 works even without renderable floating point textures. Encode
+    // the signed height in centimetres and use alpha to mark empty pixels.
+    type: T.UnsignedByteType,
     magFilter: T.NearestFilter,
     minFilter: T.NearestFilter,
   });
@@ -76,8 +94,12 @@ function heightProbe(renderer) {
     side: T.DoubleSide,
     vertexShader:
       "varying float level;void main(){vec4 w=modelMatrix*vec4(position,1.);level=w.y;gl_Position=projectionMatrix*viewMatrix*w;}",
-    fragmentShader:
-      "varying float level;void main(){gl_FragColor=vec4(level,0.,0.,1.);}",
+    fragmentShader: `varying float level;
+      void main(){
+        float n=floor((level+12000.)*100.+.5);
+        vec3 bytes=mod(floor(n/vec3(65536.,256.,1.)),256.);
+        gl_FragColor=vec4(bytes/255.,1.);
+      }`,
   });
   const camera = new T.OrthographicCamera(
     -AREA / 2,
@@ -97,17 +119,21 @@ function heightProbe(renderer) {
       visible = group.visible,
       alpha = renderer.getClearAlpha();
     renderer.getClearColor(clear);
-    group.visible = true;
-    scene.add(group);
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(0, 0);
-    renderer.clear();
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
-    renderer.setClearColor(clear, alpha);
-    parent.add(group);
-    group.visible = visible;
-    const data = new Float32Array(PIXELS * PIXELS * 4);
+    const previous = renderer.getRenderTarget();
+    try {
+      group.visible = true;
+      scene.add(group);
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0, 0);
+      renderer.clear();
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setRenderTarget(previous);
+      renderer.setClearColor(clear, alpha);
+      parent.add(group);
+      group.visible = visible;
+    }
+    const data = new Uint8Array(PIXELS * PIXELS * 4);
     await renderer.readRenderTargetPixelsAsync(
       target,
       0,
@@ -118,12 +144,13 @@ function heightProbe(renderer) {
     );
     return (u, v) => {
       const col = Math.floor(((u - x) / AREA + 0.5) * PIXELS),
-        row = Math.floor(
-          ((below ? v - z : z - v) / AREA + 0.5) * PIXELS,
-        );
+        row = Math.floor(((below ? v - z : z - v) / AREA + 0.5) * PIXELS);
       if (col < 0 || row < 0 || col >= PIXELS || row >= PIXELS) return;
       const i = (row * PIXELS + col) * 4;
-      if (data[i + 3] > 0.5) return data[i];
+      if (data[i + 3])
+        return (
+          (data[i] * 65536 + data[i + 1] * 256 + data[i + 2]) / 100 - 12000
+        );
     };
   };
 }
@@ -162,7 +189,7 @@ export function googleBuildings(
     location.reload();
   };
   if (!key || !location.pathname.endsWith("/live.html"))
-    return { active: false, update() {} };
+    return { active: false, status: key ? "offline" : "off", update() {} };
 
   const tiles = new TilesRenderer();
   tiles.registerPlugin(
@@ -178,15 +205,17 @@ export function googleBuildings(
   tiles.errorTarget = 14;
   tiles.setCamera(camera);
   scene.add(tiles.group);
-  const frame = localFrame();
-  const state = { active: false, update };
+  const state = { active: false, status: "loading", update };
+  let check = coverage(),
+    frame,
+    previous;
+  const placement = new T.Matrix4();
   const tint = new T.Color();
   // Google heights are above the ellipsoid and ours above the downtown
   // elevation, so the shift is close to minus that, give or take the geoid.
   const guess = -terrain.base;
   let lift = guess,
     fitted = false,
-    loaded = 0,
     told = false,
     failed = false,
     evening,
@@ -202,26 +231,73 @@ export function googleBuildings(
     // How far Google must move in each square of ground to meet ours.
     cells = new Map(),
     field = new Float32Array(SHIFT_CELLS * SHIFT_CELLS);
+  // Apply identical road and passage cutouts to the sun's depth pass.
+  // Otherwise the removed traffic blobs still cast silhouettes on the player.
+  const shadow = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+  shadow.onBeforeCompile = cutStreet;
+  function applyTint(mesh) {
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+    for (const material of materials) material.color?.copy(tint);
+  }
   tiles.addEventListener("load-model", ({ scene: model }) =>
-    model.traverse((m) => {
-      if (!m.material) return;
-      m.material.color.copy(tint);
-      m.material.onBeforeCompile = cutStreet;
+    model.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.customDepthMaterial = shadow;
+      applyTint(mesh);
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      for (const material of materials) material.onBeforeCompile = cutStreet;
     }),
   );
-  tiles.addEventListener("load-error", () => {
-    if (failed || state.active) return;
+  // Cached models can return to view after a day/night transition.
+  tiles.addEventListener("tile-visibility-change", ({ scene, visible }) => {
+    if (visible) scene?.traverse(applyTint);
+  });
+  tiles.addEventListener("load-error", ({ tile }) => {
+    // A missing child tile is recoverable. Only a rejected root request
+    // prevents the entire tileset from being displayed.
+    if (failed || tile) return;
     failed = true;
-    message("Google 3D tiles did not load · Check the API key", 6000);
+    message("Google 3D unavailable · Check the connection and key", 6000);
   });
   const list = [];
 
-  function place(offset) {
-    const m = frame.clone();
+  function place(offset, focus) {
+    // Re-use the renderer's local origin. Loading a far-away save can change
+    // this by many kilometres in one frame, invalidating any pending survey.
+    if (!frame || frame.x !== offset.x || frame.z !== offset.z)
+      frame = {
+        x: offset.x,
+        z: offset.z,
+        matrix: localFrame(offset.x, offset.z),
+      };
+    if (
+      previous &&
+      Math.hypot(previous.x - focus.x, previous.z - focus.z) > 150
+    ) {
+      check = coverage();
+      cells.clear();
+      fitted = false;
+      lift = guess;
+      painted = "";
+      measured = refreshed = 0;
+      stale = true;
+    }
+    previous = { x: focus.x, z: focus.z };
+    const m = placement.copy(frame.matrix);
     m.elements[12] -= offset.x;
     m.elements[13] += lift;
     m.elements[14] -= offset.z;
-    m.decompose(tiles.group.position, tiles.group.quaternion, tiles.group.scale);
+    m.decompose(
+      tiles.group.position,
+      tiles.group.quaternion,
+      tiles.group.scale,
+    );
     tiles.group.updateMatrixWorld(true);
   }
 
@@ -244,7 +320,8 @@ export function googleBuildings(
       for (const [a, b, , , profile] of map.roads) {
         if (profile?.deck || profile?.tunnel || !profile?.h) continue;
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        for (let s = 4; s < length; s += 8) {
+        if (length < 1) continue;
+        for (let s = Math.min(length / 2, 4); s < length; s += 8) {
           const t = s / length;
           const x = a[0] + (b[0] - a[0]) * t,
             z = a[1] + (b[1] - a[1]) * t;
@@ -261,14 +338,13 @@ export function googleBuildings(
           found.get(key).push(need);
         }
       }
-    if (all.length < 8) return;
-    loaded ||= performance.now();
+    if (all.length < 8) return false;
     // Favour the lower readings: parked cars and trees sit above the ground.
     const d = rank(all, 0.65) - lift;
     const next = lift + (!fitted || Math.abs(d) > 4 ? d : d * 0.3);
     // Coarse whole-globe tiles can be kilometres out. Following one would move
     // the city out of view, and nothing finer would ever load.
-    if (Math.abs(next - guess) > 200) return;
+    if (Math.abs(next - guess) > 200) return false;
     lift = next;
     fitted = true;
     stale = true;
@@ -277,8 +353,18 @@ export function googleBuildings(
         old = cells.get(key);
       cells.set(key, old === undefined ? value : (old + value) / 2);
     }
-    if (cells.size > 3000)
-      for (const key of [...cells.keys()].slice(0, 1000)) cells.delete(key);
+    // Keep visual offsets local to the current camera, including the margin
+    // required for interpolation while crossing a shift cell.
+    const reach = Math.ceil(SHIFT_CELLS / 2);
+    for (const key of cells.keys()) {
+      const [u, v] = key.split(",").map(Number);
+      if (
+        Math.abs(u - focus.x / SHIFT_STEP) > reach ||
+        Math.abs(v - focus.z / SHIFT_STEP) > reach
+      )
+        cells.delete(key);
+    }
+    return true;
   }
 
   // Lay the known squares out around the player and fill the gaps between.
@@ -317,45 +403,35 @@ export function googleBuildings(
     bend = [(cx + 0.5) * SHIFT_STEP, (cz + 0.5) * SHIFT_STEP];
   }
 
-  async function survey(offset, focus) {
+  async function survey(t, offset, focus) {
     busy = true;
     const from = offset.clone(),
-      at = { x: focus.x, z: focus.z };
+      at = { x: focus.x, z: focus.z },
+      snapshot = check,
+      shown = lift;
     try {
-      const shown = lift;
-      align(
-        await probe(tiles.group, at.x - from.x, at.z - from.z, true),
-        from,
-        at,
-        shown,
+      // Both renders must use the same origin: the player can cross a
+      // 100 m tile boundary while waiting on the GPU's first readback.
+      const x = at.x - from.x,
+        z = at.z - from.z;
+      const [bottom, top] = await Promise.all([
+        probe(tiles.group, x, z, true),
+        probe(tiles.group, x, z, false),
+      ]);
+      if (snapshot !== check || !align(bottom, from, at, shown)) return;
+      const grid = Array.from({ length: 17 * 17 }, (_, i) =>
+        top(x + 10 * ((i % 17) - 8), z + 10 * (Math.floor(i / 17) - 8)),
       );
-      if (!state.active && fitted) {
-        const top = await probe(
-          tiles.group,
-          at.x - from.x,
-          at.z - from.z,
-          false,
-        );
-        const grid = Array.from({ length: 81 }, (_, i) =>
-          top(
-            at.x - from.x + 20 * ((i % 9) - 4),
-            at.z - from.z + 20 * (Math.floor(i / 9) - 4),
-          ),
-        );
-        state.active = isSolid(grid, 9);
-        if (!state.active && !told && loaded && performance.now() - loaded > 15000) {
-          told = true;
-          message("No Google 3D buildings here · Showing the map's", 6000);
-        }
-      }
+      if (isSolid(grid, 17)) check(t, true);
     } catch (e) {
       console.warn("Height survey failed", e.message);
+    } finally {
+      busy = false;
     }
-    busy = false;
   }
 
   function update(t, offset, focus, dusk) {
-    place(offset);
+    place(offset, focus);
     camera.updateMatrixWorld();
     // Choosing tiles walks thousands of them, which ten times a second covers.
     if (t > refreshed) {
@@ -367,11 +443,20 @@ export function googleBuildings(
       evening = dusk;
       // The photographs were taken in daylight; grade them toward sunset.
       tint.set(dusk ? 0xa8869c : 0xffffff);
-      tiles.group.traverse((m) => m.material?.color.copy(tint));
+      tiles.group.traverse(applyTint);
     }
-    if (!busy && t > measured) {
-      measured = t + (fitted && state.active ? 700 : 250);
-      void survey(offset, focus);
+    state.status = failed
+      ? "error"
+      : check(t, false, tiles.visibleTiles.size > 0);
+    state.active = state.status === "active";
+    if (state.status === "unavailable" && !told) {
+      told = true;
+      message("No Google 3D buildings here · Using mapped buildings", 6000);
+    }
+    if (!failed && !busy && tiles.visibleTiles.size && t > measured) {
+      measured =
+        t + (state.active ? 900 : state.status === "loading" ? 400 : 1400);
+      void survey(t, offset, focus);
     }
     tiles.group.visible = state.active;
     clip.uHybrid.value = +state.active;
@@ -405,15 +490,18 @@ export function googleBuildings(
       }
       clip.uShiftCorner.value.set(bend[0] - offset.x, bend[1] - offset.z);
     }
-    list.length = 0;
-    tiles.getAttributions(list);
     credit.hidden = !state.active;
-    credit.textContent =
-      "Google · " +
-      list
-        .filter((a) => a.type === "string")
-        .map((a) => a.value)
-        .join("; ");
+    if (state.active) {
+      list.length = 0;
+      tiles.getAttributions(list);
+      const text = [
+        "3D scenery · Google Maps",
+        ...list
+          .filter((a) => a.type === "string" && a.value)
+          .map((a) => a.value),
+      ].join(" · ");
+      if (credit.textContent !== text) credit.textContent = text;
+    }
   }
   return state;
 }

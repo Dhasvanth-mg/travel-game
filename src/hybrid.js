@@ -6,6 +6,10 @@ import { roadWidth } from "./terrain.js";
 // ground is also bent, place by place, to meet the ground being driven on.
 const SPAN = 400,
   SIZE = 512,
+  CUT_EXTRA = 1.8,
+  // Pad both sides by two texels. The bilinear kernel must not sample
+  // black (a height of -64 m) while a fragment is still inside the road.
+  HEIGHT_EXTRA = CUT_EXTRA + (4 * SPAN) / SIZE,
   // Road heights are stored as brightness across this range about the player.
   RANGE = 128;
 export const SHIFT_CELLS = 33,
@@ -77,7 +81,7 @@ export function paintStreets(roads, x, z, base, under = []) {
   // the game's ground stays level; elsewhere it sits just under Google's.
   mask.ctx.globalCompositeOperation = "lighter";
   for (const [a, b, , , profile] of roads) {
-    stroke(mask.ctx, a, b, roadWidth(profile) + 1.8, "#f00");
+    stroke(mask.ctx, a, b, roadWidth(profile) + CUT_EXTRA, "#f00");
     stroke(mask.ctx, a, b, roadWidth(profile) + 15, "#0f0");
   }
   // Widened a little, as Google's walls seldom stand exactly on the map's.
@@ -113,7 +117,7 @@ export function paintStreets(roads, x, z, base, under = []) {
     );
     gradient.addColorStop(0, shade(ha));
     gradient.addColorStop(1, shade(hb));
-    stroke(heights.ctx, a, b, roadWidth(profile) + 3, gradient);
+    stroke(heights.ctx, a, b, roadWidth(profile) + HEIGHT_EXTRA, gradient);
   }
   mask.texture.needsUpdate = heights.texture.needsUpdate = true;
   clip.uBase.value = base;
