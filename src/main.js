@@ -1,3 +1,5 @@
+import { indicators } from "./indicators.js";
+import { approachLane } from "./controls.js";
 import { roadSigns } from "./road-signs.js";
 import { rulePanel } from "./rule-panel.js";
 import { roadRules } from "./road-rules.js";
@@ -68,6 +70,7 @@ const stream = district(terrainRoot);
 const rules = roadRules(stream);
 const signs = roadSigns(scene, stream, rules);
 const guidance = rulePanel();
+const signals = indicators();
 const crowd = people(scene, stream, rules);
 const shelter = interior(terrainRoot, world, away ? null : lodge, stream);
 let indoors = false;
@@ -164,6 +167,8 @@ const replay = playback({
   dashboard,
   windows,
   lights,
+  signs,
+  rules,
 });
 const struck = new WeakMap();
 car.addEventListener("collide", ({ body: other, contact }) => {
@@ -250,6 +255,7 @@ function restore(s) {
   shop.restore(s.setup);
   trip.restore(s.trip);
   rules.restore(s.rules);
+  signals.select(0);
   replay.clear();
   harm.restore(s.damage);
   others.clear();
@@ -348,6 +354,10 @@ onkeydown = (e) => {
   if (k === " ") e.preventDefault();
   keys[k] = true;
   if (e.repeat) return;
+  if (!walking && ["arrowleft", "arrowright", "arrowdown"].includes(k)) {
+    e.preventDefault();
+    signals.select(k === "arrowleft" ? -1 : k === "arrowright" ? 1 : 2);
+  }
   if (k === " " && walking) jump();
   if (walking && indoors && k === "1") {
     shelter.toggle();
@@ -531,7 +541,15 @@ function land() {
         mapped.filter((r) => r[4]?.bridge),
       )
     : null;
-  const low = closest([landing.x, landing.z], level);
+  const low =
+    (!paris &&
+      !keep &&
+      approachLane(
+        [landing.x, landing.z],
+        stream.maps().flatMap((t) => t.controls ?? []),
+        level,
+      )) ||
+    closest([landing.x, landing.z], level);
   const hit =
     bridge?.gap < 36
       ? bridge
@@ -668,6 +686,9 @@ function frame(t) {
   if (!walking && view.mode !== 0 && view.mode !== 3)
     yaw = T.MathUtils.clamp(yaw, -1.35, 1.35);
   const crouch = !!(keys.z || pad.crouch);
+  // A newly mounted neighbourhood can render before its first 90 Hz tick.
+  // Publish the street controls before both the walkers and sign batches.
+  rules.step(0);
   const pedestrians = crowd.update(
     elapsed,
     walking ? foot.position : car.position,
@@ -703,7 +724,7 @@ function frame(t) {
     Math.abs(focus.z - lodge.z) < 30
   )
     shelter.board(timeLabel(climate.minutes));
-  signs(focus, origin);
+  el("stream").dataset.signalHeads = signs(focus, origin);
   if (!walking) {
     const heading = car.quaternion.vmult({ x: 0, y: 0, z: -1 });
     const state = rules.observe(
@@ -772,11 +793,24 @@ function frame(t) {
       Math.min(1, Math.hypot(car.velocity.x, car.velocity.z) / 50),
     );
   fall(elapsed, climate.weather, camera, origin, away || google ? null : lodge);
+  const headingVector = car.quaternion.vmult({ x: 0, y: 0, z: -1 });
+  const blink = signals.update(
+    elapsed,
+    Math.atan2(-headingVector.x, -headingVector.z),
+    drive.angle,
+  );
+  const indicatorsHUD = el("indicators");
+  indicatorsHUD.hidden = !signals.side();
+  indicatorsHUD.textContent =
+    signals.side() === 2 ? "◀  ▶" : signals.side() === 1 ? "▶" : "◀";
+  indicatorsHUD.style.opacity = blink ? "1" : "0.3";
+  indicatorsHUD.dataset.side = signals.side();
   lights(
     drive.braking,
     drive.gear < 0,
     dusk || climate.weather !== "Clear",
     harm.state.broken,
+    blink,
   );
   harm.update(elapsed, origin);
   lighting.follow(camera, walking ? camera.position : body.position);
@@ -856,7 +890,8 @@ function frame(t) {
     el("status").textContent = skyLabel() + "   /   " + others.report();
   }
   el("stream").dataset.traffic = others.count();
-  if (!walking) replay.record(elapsed, speed, drive.braking, drive.gear < 0);
+  if (!walking)
+    replay.record(elapsed, speed, drive.braking, drive.gear < 0, blink);
   post.render(rush);
   requestAnimationFrame(frame);
 }

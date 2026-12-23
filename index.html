@@ -916,6 +916,7 @@
     #radio {overflow-wrap:anywhere}
     #onAir {font-size:13px;color:#ffe3a2;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     @media(max-width:610px){#radioPanel .settings{grid-template-columns:1fr}}
+    #indicators{position:absolute;right:0;top:-27px;color:#65ff9b;font-size:24px;text-shadow:0 0 9px #1a8644}
     #regulation:not([hidden]) {
       display: flex;
       align-items: center;
@@ -987,6 +988,7 @@
       <button id="remaining" hidden title="Clear waypoint"></button>
     </div>
     <div id="instruments">
+      <div id="indicators" hidden aria-label="Turn indicators"></div>
       <div id="numbers">
         <span id="speed">0</span> km/h <span id="gear">D1</span>
       </div>
@@ -1143,6 +1145,7 @@
         <div>Jump on foot <kbd>Space</kbd></div>
         <div>Crouch <kbd>Z</kbd></div>
         <div>Brake <kbd>Space</kbd></div>
+        <div>Signal <kbd>←</kbd> <kbd>→</kbd> · Hazards <kbd>↓</kbd></div>
         <div>Enter or exit <kbd>E</kbd></div>
         <div>Respawn <kbd>R</kbd></div>
         <div>Camera <kbd>C</kbd></div>

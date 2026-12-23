@@ -8,6 +8,8 @@ import {
   conflict,
   toLine,
 } from "../src/controls.js";
+import { indicators } from "../src/indicators.js";
+import { poleSite, approachLane } from "../src/controls.js";
 import { roadRules } from "../src/road-rules.js";
 import data from "../data/downtown.json" with { type: "json" };
 import { elevate } from "../src/profile.js";
@@ -192,3 +194,20 @@ for (const control of [east, stop]) {
 console.log(
   "Signals, stop, yield, directions, crossing priority and speeds passed",
 );
+
+const pole = poleSite(east, junction);
+assert(
+  pole && Math.abs(pole.x) > 4.5 && Math.abs(pole.z) > 4.5,
+  "no signal pole in a crossing lane",
+);
+const spawn = approachLane([0, 0], signals, junction);
+assert(spawn && Math.hypot(...spawn.position) > 20);
+const indicatorsTest = indicators();
+indicatorsTest.select(-1);
+assert.equal(indicatorsTest.update(0.1, 0, 0), -1);
+assert.equal(indicatorsTest.update(0.1, 0.6, 0.21), -1);
+assert.equal(indicatorsTest.update(0.1, 0.7, 0), 0);
+indicatorsTest.select(2);
+assert.equal(indicatorsTest.update(0.1, 0, 0), 2);
+assert.equal(indicatorsTest.update(0.3, 0, 0), 0);
+assert.equal(indicatorsTest.side(), 2);

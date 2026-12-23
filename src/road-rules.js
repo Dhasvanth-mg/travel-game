@@ -221,6 +221,7 @@ export function roadRules(stream) {
     phase,
     canCross,
     controls: () => controls,
+    time: () => seconds,
     snapshot: () => ({ seconds, total, counts: { ...counts } }),
     restore: (s) => {
       seconds = s?.seconds ?? 0;

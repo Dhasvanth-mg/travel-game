@@ -22,6 +22,8 @@ export function playback({
   dashboard,
   windows,
   lights,
+  rules,
+  signs,
 }) {
   const controls = el("replay"),
     slider = el("timeline");
@@ -148,7 +150,7 @@ export function playback({
   function impact(speed, damage) {
     if (speed > 2) markers.push({ time: clock, speed, damage });
   }
-  function record(dt, speed, brake, reverse) {
+  function record(dt, speed, brake, reverse, blink) {
     clock += dt;
     if (clock - (frames.at(-1)?.time ?? -1) < 1 / 30) return;
     const poses = new Map();
@@ -159,8 +161,21 @@ export function playback({
       });
     }
     rig.forEach(sample);
-    for (const car of others.cars()) sample(car.mesh);
-    frames.push({ time: clock, speed, brake, reverse, poses });
+    const trafficLights = [];
+    for (const car of others.cars()) {
+      sample(car.mesh);
+      trafficLights.push([car.braking, car.blink]);
+    }
+    frames.push({
+      time: clock,
+      speed,
+      brake,
+      reverse,
+      poses,
+      blink,
+      trafficLights,
+      signals: rules.time(),
+    });
     while (frames[0].time < clock - Number(duration.value)) frames.shift();
     while (markers[0]?.time < frames[0].time) markers.shift();
   }
@@ -270,20 +285,25 @@ export function playback({
       Math.floor(focus.z / 100) * 100,
     );
     terrainRoot.position.copy(origin).negate();
+    rules.step(0);
+    signs(focus, origin, a.signals);
     // Only draw recorded poses. Live Cannon bodies stay at their original locations.
     const next = new Set();
+    let index = 0;
     for (const [mesh, pose] of a.poses) {
       const dest = b.poses.get(mesh) ?? pose;
       mesh.position.copy(pose.p).lerp(dest.p, s).sub(origin);
       mesh.quaternion.slerpQuaternions(pose.q, dest.q, s);
       if (!rig.includes(mesh)) {
+        const lamps = a.trafficLights?.[index++];
+        if (lamps) others.lampState(mesh, ...lamps);
         if (!mesh.parent) scene.add(mesh);
         next.add(mesh);
       }
     }
     for (const mesh of visible) if (!next.has(mesh)) scene.remove(mesh);
     visible = next;
-    lights(a.brake, a.reverse, dark);
+    lights(a.brake, a.reverse, dark, [], a.blink);
     const target = body.position.clone().addScaledVector(up, 0.55);
     const mode = el("replayCamera").value;
     if (mode === "Orbit") {

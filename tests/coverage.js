@@ -61,8 +61,20 @@ try {
         data.imagery,
         data.coverage,
         data.source,
+        data.signalHeads + " light heads",
         Object.fromEntries(requests),
       );
+      if (city === "Tokyo") {
+        assert(+data.signalHeads > 0, "Tokyo lights mounted before driving");
+        const guide = await page
+          .locator("#regulation")
+          .evaluate((e) => ({ ...e.dataset }));
+        console.log(city, guide);
+        assert(
+          ["green", "red", "amber"].includes(guide.state) &&
+            +guide.distance > 10,
+        );
+      }
       await page.screenshot({ path: "dist/world-" + city + ".png" });
       await page.keyboard.press("4");
       await page.waitForTimeout(1200);

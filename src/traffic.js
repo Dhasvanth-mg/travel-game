@@ -22,6 +22,12 @@ const lamp = (color) => new T.MeshBasicMaterial({ color });
 const tail = lamp(0xa81d14),
   marker = lamp(0x54120f),
   clear = lamp(0x7c7777);
+const signalLeft = lamp(0x4d240a),
+  signalRight = lamp(0x4d240a);
+const blinking = lamp(0xff9617),
+  brakeRed = lamp(0xff331b);
+blinking.color.multiplyScalar(3);
+brakeRed.color.multiplyScalar(3);
 const up = new C.Vec3(0, 1, 0);
 
 function model(color) {
@@ -39,6 +45,8 @@ function model(color) {
     [finishes.red, tail],
     [finishes.stop, marker],
     [finishes.reverse, clear],
+    [finishes.left, signalLeft],
+    [finishes.right, signalRight],
   ]);
   body.updateMatrixWorld(true);
   const batches = new Map();
@@ -51,6 +59,10 @@ function model(color) {
   const merged = new T.Group();
   for (const [material, parts] of batches) {
     const mesh = new T.Mesh(mergeGeometries(parts), material);
+    if (material === signalLeft || material === signalRight)
+      mesh.userData.signal = material === signalLeft ? -1 : 1;
+    if (material === tail || material === marker)
+      mesh.userData.brake = material === tail ? "tail" : "marker";
     mesh.castShadow = !material.isMeshBasicMaterial;
     merged.add(mesh);
   }
@@ -423,6 +435,19 @@ export function traffic(
 
   function drive(car, dt, others, focus) {
     const legs = path(car);
+    const initialSpeed = car.speed;
+    // Signal before committing to the chosen branch, including while
+    // waiting at red. A smooth road bend needs no direction indicator.
+    car.signal = 0;
+    for (let i = 1; i < legs.length && legs[i].at < 24; i++) {
+      const prev = legs[i - 1].edge,
+        next = legs[i].edge;
+      const turn = prev.dx * next.dz - prev.dz * next.dx;
+      if (Math.abs(turn) > 0.53 && !prev.radius && !next.radius) {
+        car.signal = Math.sign(turn);
+        break;
+      }
+    }
     const line = rules?.driver(car, legs, dt, others) ?? Infinity;
     car.holding = Number.isFinite(line);
     let pace = Math.min(
@@ -518,6 +543,9 @@ export function traffic(
         Math.max(0, line - 0.3) / dt,
       );
     car.speed = Math.min(car.speed, car.edge.limit);
+    car.braking =
+      initialSpeed - car.speed > 0.6 * dt ||
+      (car.speed < 0.25 && (car.queued || gap < 5));
     // Change lanes only while moving.
     const slide = Math.min(2.6, Math.abs(car.speed) * 0.8) * dt;
     car.shift += Math.max(-slide, Math.min(slide, car.aim - car.shift));
@@ -680,8 +708,20 @@ export function traffic(
     }
   }
 
+  function lampState(mesh, braking, blink) {
+    for (const part of mesh.children) {
+      const { signal, brake } = part.userData;
+      if (signal)
+        part.material =
+          blink === signal ? blinking : signal === 1 ? signalRight : signalLeft;
+      if (brake)
+        part.material = braking ? brakeRed : brake === "tail" ? tail : marker;
+    }
+  }
   function render(origin) {
     for (const car of cars) {
+      car.blink = car.age % 0.76 < 0.38 ? car.signal : 0;
+      lampState(car.mesh, car.braking, car.blink);
       car.mesh.position.set(car.x - origin.x, car.y + 0.68, car.z - origin.z);
       car.mesh.rotation.set(car.pitch ?? 0, car.yaw, 0, "YXZ");
     }
@@ -724,5 +764,6 @@ export function traffic(
     count: () => cars.length,
     cars: () => cars,
     replica: (i) => models[i].clone(),
+    lampState,
   };
 }

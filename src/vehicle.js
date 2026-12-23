@@ -27,7 +27,9 @@ const lamp = (color) => new T.MeshBasicMaterial({ color });
 const red = lamp(0xc12016),
   stop = lamp(0x471312),
   reverse = lamp(0x7c7777),
-  front = lamp(0xfef8db);
+  front = lamp(0xfef8db),
+  left = lamp(0x54290c),
+  right = lamp(0x54290c);
 
 // Sky reflections on the glossy parts only; the world keeps its own lighting.
 export function reflect(texture) {
@@ -158,7 +160,7 @@ function plate() {
   mesh.position.set(0, -0.042, 2.129);
   return mesh;
 }
-export const finishes = { paint, rim, red, stop, reverse };
+export const finishes = { paint, rim, red, stop, reverse, left, right };
 
 // A bare shell has no plate or headlight beams, for use as traffic.
 export function vehicle({ bare = false } = {}) {
@@ -268,6 +270,9 @@ export function vehicle({ bare = false } = {}) {
     box(front, X(0.778), 0.124, -2.082, 0.035, 0.096, 0.019);
     box(trim, X(0.705), -0.137, -2.096, 0.232, 0.141, 0.044, 0.019);
     box(graphite, X(0.714), -0.126, -2.121, 0.165, 0.018, 0.012);
+    const indicator = s < 0 ? left : right;
+    box(indicator, X(0.69), 0.088, -2.091, 0.19, 0.046, 0.02, 0.006);
+    box(indicator, X(0.733), 0.168, 2.103, 0.2, 0.048, 0.02, 0.006);
     // Tail lamps, reverse strips and exhausts.
     box(red, X(0.63), 0.211, 2.089, 0.426, 0.044, 0.018, 0.007);
     box(red, X(0.79), 0.163, 2.089, 0.078, 0.11, 0.018, 0.007);
@@ -338,10 +343,14 @@ export function vehicle({ bare = false } = {}) {
     body.add(spot, spot.target);
     return spot;
   });
-  function lights(braking, reversing, dark, broken = []) {
-    beams.forEach(
-      (spot, i) => (spot.intensity = dark && !broken[i] ? 90 : 0),
-    );
+  function lights(braking, reversing, dark, broken = [], blink = 0) {
+    for (const side of [-1, 1]) {
+      const lit = blink === 2 || blink === side;
+      (side < 0 ? left : right).color
+        .set(lit ? 0xff941c : 0x54290c)
+        .multiplyScalar(lit ? 4 : 1);
+    }
+    beams.forEach((spot, i) => (spot.intensity = dark && !broken[i] ? 90 : 0));
     // Values above one are what the bloom pass picks up.
     red.color.set(braking ? 0xff4230 : 0xbb221c);
     red.color.multiplyScalar(braking ? 4 : dark ? 2.4 : 1);

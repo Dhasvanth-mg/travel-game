@@ -1,3 +1,4 @@
+import { poleSite, indication } from "./controls.js";
 import * as T from "three";
 import { closest } from "./routes.js";
 import { roadWidth } from "./terrain.js";
@@ -134,7 +135,8 @@ export function roadSigns(scene, stream, rules) {
     cx = focus.x;
     cz = focus.z;
     const roads = stream.maps().flatMap((t) => t.roads);
-    const places = [];
+    const places = [],
+      posts = [];
     for (const a of rules.controls()) {
       const { x, z, dx, dz, side, width, limit } = a;
       if (Math.hypot(x - cx, z - cz) > 240) continue;
@@ -144,9 +146,10 @@ export function roadSigns(scene, stream, rules) {
         x - dz * off - dx * back,
         z + dx * off - dz * back,
       ];
-      const kerb = (width / 2 + 0.85) * side;
-      const back = a.back - 0.55;
-      const [u, v] = at(kerb, back);
+      const site = poleSite(a, roads, posts);
+      if (!site) continue;
+      const { kerb, back, x: u, z: v } = site;
+      if (a.type !== "priority" || a.oneway) posts.push([u, v]);
       const base = stream.height({ x: u, z: v });
       if (!Number.isFinite(base)) continue;
       const steel = (off, h, setback, w, t, d, tint = 0x666967) => {
@@ -212,7 +215,8 @@ export function roadSigns(scene, stream, rules) {
       // and the pole is clear of the adjacent and intersecting lanes.
       if (a.type === "yield" || width < 6.5) continue;
       const setback = back + 26;
-      const [px, pz] = at(kerb, setback);
+      const shoulder = (width / 2 + 0.85) * side;
+      const [px, pz] = at(shoulder, setback);
       if (places.some(([x, z]) => Math.hypot(px - x, pz - z) < 35)) continue;
       const nearby = roads.filter(
         ([p]) => Math.abs(p[0] - px) < 28 && Math.abs(p[1] - pz) < 28,
@@ -231,8 +235,8 @@ export function roadSigns(scene, stream, rules) {
       const level = stream.height({ x: px, z: pz });
       if (!Number.isFinite(level)) continue;
       const dy = level - base;
-      steel(kerb, dy + 1.35, setback, 0.075, 3.0, 0.075);
-      sign("limit", kerb, dy + 2.42, setback + 0.07, 1.14);
+      steel(shoulder, dy + 1.35, setback, 0.075, 3.0, 0.075);
+      sign("limit", shoulder, dy + 2.42, setback + 0.07, 1.14);
       places.push([px, pz]);
     }
     for (const mesh of batches.values()) {
@@ -240,7 +244,7 @@ export function roadSigns(scene, stream, rules) {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }
-  return (focus, origin) => {
+  return (focus, origin, seconds = rules.time()) => {
     if (
       stream.revision() !== revision ||
       Math.hypot(cx - focus.x, cz - focus.z) > 45
@@ -253,7 +257,8 @@ export function roadSigns(scene, stream, rules) {
     const on = [0xff3024, 0xffb313, 0x26ff81],
       off = [0x481d20, 0x393222, 0x17372d];
     for (const head of heads) {
-      const active = rules.phase(head.a) === ["red", "amber", "green"][head.i];
+      const active =
+        indication(head.a, seconds) === ["red", "amber", "green"][head.i];
       if (head.lit === active) continue;
       head.lit = active;
       lenses.setColorAt(
@@ -263,5 +268,6 @@ export function roadSigns(scene, stream, rules) {
       changed = true;
     }
     if (changed) lenses.instanceColor.needsUpdate = true;
+    return heads.length / 3;
   };
 }

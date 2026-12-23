@@ -36,6 +36,15 @@ try {
       .evaluate((e) => ({ ...e.dataset, text: e.innerText }));
   const key = (k) => p.keyboard.press(k);
   await run(3);
+  await key("ArrowLeft");
+  await run(2);
+  assert.equal(await p.getAttribute("#indicators", "data-side"), "-1");
+  await key("ArrowDown");
+  await run(1);
+  assert.equal(await p.getAttribute("#indicators", "data-side"), "2");
+  await key("ArrowDown");
+  await run(1);
+  assert(await p.locator("#indicators").isHidden());
   const start = await read();
   console.log("At spawn", start);
   assert.equal(start.state, "green");

@@ -1,5 +1,6 @@
 // Simulated rules for the loaded street network. A mapped node tells us
 // a control exists. Its timing and the location of the stop line are estimates.
+import { closest } from "./routes.js";
 import { roadWidth } from "./terrain.js";
 import { keepsLeft } from "./flow.js";
 
@@ -132,7 +133,11 @@ export function controlPlan(roads, markers, crossings, lat, lon) {
       let back = Math.max(4.6, ...cross.map((b) => b.width / 2 + 1.15));
       for (const [u, v] of crossings) {
         const d = ahead(u, v);
-        if (d >= back - 3 && d < 15 && Math.abs(lateral(u, v)) < 1.7)
+        if (
+          d >= back - 3 &&
+          d < (signal ? 21 : 15) &&
+          Math.abs(lateral(u, v)) < 1.7
+        )
           back = Math.max(back, d + 2.55);
       }
       if (stop) back = Math.max(back, ahead(...stop));
@@ -210,4 +215,63 @@ export function mustWait(driver, a, distance, seconds, dt, others) {
     }
   }
   return conflict(a, others, driver);
+}
+
+// At a skew junction a nominal kerb can lie inside a second lane. Search
+// along the actual road edge on both sides before mounting a pole.
+export function poleSite(a, roads, occupied = []) {
+  const { dx, dz, width, side } = a;
+  const nearby = roads.filter(
+    ([p, , , , profile]) =>
+      !profile?.deck && Math.abs(a.x - p[0]) < 55 && Math.abs(a.z - p[1]) < 55,
+  );
+  for (const shift of [-0.55, -1.6, 0.6, -2.8, 1.6, 2.7, 4, 5.5, 7]) {
+    const back = a.back + shift;
+    for (const sign of [side, -side])
+      for (const extra of [0.85, 1.7, 2.6]) {
+        const kerb = (width / 2 + extra) * sign;
+        const x = a.x - dz * kerb - dx * back,
+          z = a.z + dx * kerb - dz * back;
+        if (occupied.some(([u, v]) => Math.hypot(u - x, v - z) < 1.1)) continue;
+        if (
+          nearby.some(
+            (r) => closest([x, z], [r])?.gap < roadWidth(r[4]) / 2 + 0.4,
+          )
+        )
+          continue;
+        return { kerb, back, x, z };
+      }
+  }
+  return null;
+}
+
+// A geocoded intersection is often in the middle of a crosswalk. Find
+// an inbound, correctly oriented lane with enough room to see the light.
+export function approachLane([x, z], controls, roads) {
+  let score = Infinity,
+    result = null;
+  for (const a of controls) {
+    const gap = Math.hypot(a.x - x, a.z - z);
+    if (gap > 15 || a.type === "priority") continue;
+    const distance = a.back + 19;
+    const hit = closest([a.x - a.dx * distance, a.z - a.dz * distance], roads);
+    if (!hit || hit.gap > 1.7) continue;
+    const [p, q, name, , profile] = hit.segment;
+    const dx = q[0] - p[0],
+      dz = q[1] - p[1];
+    const heading = (dx * a.dx + dz * a.dz) / Math.hypot(dx, dz);
+    if (
+      Math.abs(heading) < 0.94 ||
+      (profile?.oneway && heading < 0) ||
+      name !== a.name
+    )
+      continue;
+    const value =
+      gap + hit.gap * 3 - a.width * 0.15 + (a.type === "signal" ? 0 : 4);
+    if (value < score) {
+      score = value;
+      result = hit;
+    }
+  }
+  return result;
 }
