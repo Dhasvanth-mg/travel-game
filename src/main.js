@@ -1,3 +1,6 @@
+import { roadSigns } from "./road-signs.js";
+import { rulePanel } from "./rule-panel.js";
+import { roadRules } from "./road-rules.js";
 import { radio } from "./radio.js";
 import { interior, lodge } from "./pavilion.js";
 import { RaycastResult, Vec3 } from "cannon-es";
@@ -62,7 +65,10 @@ if (landing) {
   car.aabbNeedsUpdate = true;
 }
 const stream = district(terrainRoot);
-const crowd = people(scene, stream);
+const rules = roadRules(stream);
+const signs = roadSigns(scene, stream, rules);
+const guidance = rulePanel();
+const crowd = people(scene, stream, rules);
 const shelter = interior(terrainRoot, world, away ? null : lodge, stream);
 let indoors = false;
 const gamepad = controller();
@@ -121,6 +127,7 @@ const plan = roadMap(stream);
 const audioFx = sound();
 const trafficClock = el("trafficClock");
 const others = traffic(scene, stream, {
+  rules,
   clock: () => (trafficClock.value === "game" ? climate.minutes / 60 : null),
   honk: (driver) =>
     audioFx.horn(
@@ -199,6 +206,15 @@ el("pause").onclick = () => {
     (["error", "unavailable", "loading"].includes(status)
       ? " (Google 3D " + status + ")"
       : "");
+  const { total, counts } = rules.snapshot();
+  el("ruleRecord").textContent = total
+    ? "Violations this drive · " +
+      total +
+      "   /   " +
+      Object.entries(counts)
+        .map(([name, count]) => name + " × " + count)
+        .join(" · ")
+    : "No violations recorded this drive";
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
@@ -233,6 +249,7 @@ function restore(s) {
   plan.state.waypoint = s.waypoint ?? null;
   shop.restore(s.setup);
   trip.restore(s.trip);
+  rules.restore(s.rules);
   replay.clear();
   harm.restore(s.damage);
   others.clear();
@@ -273,6 +290,7 @@ const snapshot = () =>
     thirdPerson,
     population: el("population").value,
     trafficClock: trafficClock.value,
+    rules: rules.snapshot(),
     pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
@@ -667,6 +685,7 @@ function frame(t) {
   while (acc >= 1 / 90) {
     const focus = walking ? foot.position : car.position;
     indoors = shelter?.update(1 / 90, focus, walking, !google) ?? false;
+    rules.step(1 / 90);
     others.step(1 / 90, focus, obstacles().concat(pedestrians));
     tick(keys, walking, yaw, weather.grip);
     acc -= 1 / 90;
@@ -684,6 +703,18 @@ function frame(t) {
     Math.abs(focus.z - lodge.z) < 30
   )
     shelter.board(timeLabel(climate.minutes));
+  signs(focus, origin);
+  if (!walking) {
+    const heading = car.quaternion.vmult({ x: 0, y: 0, z: -1 });
+    const state = rules.observe(
+      car.position,
+      heading,
+      Math.hypot(car.velocity.x, car.velocity.z) * 3.6,
+      elapsed,
+      others.cars().concat(pedestrians),
+    );
+    guidance(state);
+  } else guidance(null);
   others.render(origin);
   crowd.render(
     origin,

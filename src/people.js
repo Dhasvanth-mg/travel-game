@@ -152,7 +152,7 @@ export function paths(tiles, focus) {
   return results.sort((a, b) => a.rank - b.rank);
 }
 
-export function people(scene, stream) {
+export function people(scene, stream, rules) {
   const crowd = new Map(),
     density = document.getElementById("population");
   const coats = [0x254758, 0x943e29, 0xb09364, 0x3c6353, 0x536287, 0x383a42];
@@ -434,6 +434,7 @@ export function people(scene, stream) {
         z = p.z + p.dz * p.at;
       if (p.crossing && (p.at === 0 || p.at === p.length)) {
         const traffic = [player, ...cars];
+        if(rules && !rules.canCross(p))p.wait=Math.max(p.wait,0.4);
         if (
           traffic.some(
             (c) =>

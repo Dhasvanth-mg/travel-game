@@ -113,6 +113,7 @@ export function pavement(
   crossings = [],
   resolution = 1024,
   yellow = true,
+  controls = [],
 ) {
   const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
@@ -293,6 +294,29 @@ export function pavement(
       ctx.fillRect(-1.5, i, 3, 0.4);
     for (const sign of [-1, 1])
       ctx.fillRect(sign * 1.6, -start, 0.12, start + end);
+    ctx.restore();
+  }
+  for (const a of controls) {
+    if (a.type === "priority") continue;
+    const x = a.x - a.back * a.dx,
+      z = a.z - a.back * a.dz;
+    if (!within(x, z, 15)) continue;
+    const span = a.width / 2 - 0.25;
+    const from = a.oneway || a.side < 0 ? -span : 0.1;
+    const to = a.oneway || a.side > 0 ? span : -0.1;
+    ctx.save();
+    ctx.translate(x - left, z - top);
+    ctx.rotate(Math.atan2(a.dz, a.dx));
+    ctx.fillStyle = "#ece9dc";
+    if (a.type === "yield") {
+      for (let i = from + 0.3; i <= to - 0.2; i += 0.7) {
+        ctx.beginPath();
+        ctx.moveTo(0, i - 0.23);
+        ctx.lineTo(0, i + 0.23);
+        ctx.lineTo(-0.65, i);
+        ctx.fill();
+      }
+    } else ctx.fillRect(-0.28, from, 0.35, to - from);
     ctx.restore();
   }
   return canvas.transferToImageBitmap();

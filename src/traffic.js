@@ -1,3 +1,4 @@
+import { roadLimit, nodeKey } from "./controls.js";
 import * as C from "cannon-es";
 import * as T from "three";
 import { world, GROUND } from "./physics.js";
@@ -57,9 +58,9 @@ function model(color) {
 }
 
 // Directed links between road ends, so one-way streets are respected.
-export function links(roads, side = 1) {
+export function links(roads, side = 1, lat = 0, lon = 0) {
   const nodes = new Map();
-  const key = (p) => Math.round(10 * p[0]) + "," + Math.round(10 * p[1]);
+  const key = (p) => nodeKey(...p);
   const edges = [];
   let metres = 0;
   for (const [a, b, , , profile = {}] of roads) {
@@ -94,6 +95,7 @@ export function links(roads, side = 1) {
         end: key(to),
         kind: profile.kind,
         radius: profile.radius,
+        limit: roadLimit(profile, lat, lon).kph / 3.6,
         side,
         offsets,
         length,
@@ -132,7 +134,7 @@ const headingOf = (body) => {
 export function traffic(
   scene,
   stream,
-  { honk = () => {}, clock = () => null } = {},
+  { honk = () => {}, clock = () => null, rules } = {},
 ) {
   const models = colors.map(model);
   const cars = [];
@@ -208,7 +210,7 @@ export function traffic(
       if (cars.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < 12)) continue;
       const y = surface({ x: p.x, y: p.road, z: p.z });
       if (!Number.isFinite(y)) continue;
-      car.speed = speedFor(edge.kind, level) * 0.6;
+      car.speed = Math.min(edge.limit, speedFor(edge.kind, level) * 0.6);
       const modelIndex = (Math.random() * models.length) | 0;
       car.mesh = models[modelIndex].clone();
       car.mesh.userData.modelIndex = modelIndex;
@@ -421,7 +423,12 @@ export function traffic(
 
   function drive(car, dt, others, focus) {
     const legs = path(car);
-    let pace = speedFor(car.edge.kind, level) * car.keen;
+    const line = rules?.driver(car, legs, dt, others) ?? Infinity;
+    car.holding = Number.isFinite(line);
+    let pace = Math.min(
+      car.edge.limit,
+      speedFor(car.edge.kind, level) * car.keen,
+    );
     // Small arc samples have mild individual heading changes. Brake for
     // the whole radius using a comfortable lateral acceleration of 2.6 m/s².
     for (const { edge, at } of legs)
@@ -445,7 +452,20 @@ export function traffic(
     const { gap, lead, who } = ahead(car, others, legs);
     car.waitingOn = car.speed < 0.7 && gap < 7 ? who : null;
     let a = accelerate(car.speed, pace, gap, car.speed - lead);
-    const halted = car.speed < 0.7 && gap < 7 && who;
+    // A queue at a controlled intersection is not a blocked lane. Keep
+    // the pass and reverse behaviour out of the queue until it clears.
+    const queued = car.holding || who?.queued;
+    car.queued =
+      car.holding ||
+      (!!who?.queued &&
+        gap < 10 &&
+        who.edge &&
+        Math.abs(who.edge.dx * car.edge.dx + who.edge.dz * car.edge.dz) > 0.8);
+    if (queued) {
+      car.stuck = car.backing = car.aim = 0;
+      car.passing = null;
+    }
+    const halted = !queued && car.speed < 0.7 && gap < 7 && who;
     car.stuck = halted ? car.stuck + dt : Math.max(0, car.stuck - dt * 2);
 
     // Something is stopped in the way: back up if need be and go round it.
@@ -489,6 +509,15 @@ export function traffic(
       }
       car.speed = Math.max(0, car.speed + a * dt);
     }
+    // Smooth deceleration with a hard stop before the front bumper
+    // reaches the line, even if an amber phase ended during a long frame.
+    if (car.holding)
+      car.speed = Math.min(
+        car.speed,
+        Math.sqrt(6.4 * Math.max(0, line - 0.35)),
+        Math.max(0, line - 0.3) / dt,
+      );
+    car.speed = Math.min(car.speed, car.edge.limit);
     // Change lanes only while moving.
     const slide = Math.min(2.6, Math.abs(car.speed) * 0.8) * dt;
     car.shift += Math.max(-slide, Math.min(slide, car.aim - car.shift));
@@ -585,6 +614,8 @@ export function traffic(
       graph = links(
         stream.maps().flatMap((t) => t.roads),
         keepsLeft(lat, lon) ? -1 : 1,
+        lat,
+        lon,
       );
       refresh = 0;
     }
