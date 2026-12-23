@@ -902,6 +902,14 @@
         font-size: 13px;
         font-weight: 600;
       }
+    #radioPanel .settings {grid-template-columns:2fr 1fr auto;align-items:end;margin:12px 0}
+    #radioPanel .settings:has(#stationPresets) {grid-template-columns:1fr auto}
+    #radioPanel button:disabled {opacity:.5;cursor:default}
+    #radioPanel input[type=file]{width:100%;padding:6px 0}
+    #musicVolume {vertical-align:middle;width:88px;accent-color:var(--amber)}
+    #radio {overflow-wrap:anywhere}
+    #onAir {font-size:13px;color:#ffe3a2;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    @media(max-width:610px){#radioPanel .settings{grid-template-columns:1fr}}
 </style>
   <div id="hud">
     <header>
@@ -909,6 +917,7 @@
       <small></small>
       <div id="status"></div>
       <div id="gps" hidden></div>
+      <div id="onAir" hidden></div>
       <div id="stream">Generating district...</div>
     </header>
     <div id="controls">
@@ -1107,22 +1116,30 @@
         walk right through the sliding doors under the orange canopy. Use 1 for the lights or 2 to rest until 07:00.
       </p>
     </section>
-    <section>
+    <section id="radioPanel">
       <div class="row">
         <h2>Offline radio</h2>
-        <button class="action" id="play" hidden>Play</button>
+        <span id="songIndex"></span>
       </div>
-      <input
-        id="tracks"
-        type="file"
-        aria-label="Local audio files"
-        accept="audio/*"
-        multiple
-      />
-      <p>
-        <kbd>P</kbd> &nbsp;
-        <span id="radio">Choose tracks to start a playlist</span>
-      </p>
+      <div class="settings">
+        <select id="stationPresets" aria-label="Saved stations"><option value="">Choose a saved station</option></select>
+        <button class="action" id="removeStation" disabled>Remove preset</button>
+      </div>
+      <input id="tracks" type="file" aria-label="Local audio files" accept="audio/*,.m3u,.m3u8" multiple />
+      <p id="radio">Choose local tracks. For an M3U playlist, select its audio files too.</p>
+      <div class="row">
+        <button id="prevSong" class="action" disabled>Back <kbd>[</kbd></button>
+        <button id="play" class="action" hidden>Play music</button>
+        <button id="nextSong" class="action" disabled>Next <kbd>]</kbd></button>
+        <label><input type="checkbox" id="shuffle" /> Shuffle</label>
+        <label>Volume <input id="musicVolume" type="range" min="0" max="1" step=".01" value=".65" /></label>
+      </div>
+      <div class="settings">
+        <label>Station name<input id="stationName" placeholder="Name your station" maxlength="42" /></label>
+        <label>Range from here<select id="stationRange"><option value="0">Worldwide</option><option value="1">1 km</option><option value="5">5 km</option><option value="50">50 km</option><option value="250">250 km</option></select></label>
+        <button class="action" id="storeStation" disabled>Save new station</button>
+      </div>
+      <p id="radioNote" role="status">Press P to play or pause. Saving copies the selected music to this browser.</p>
     </section>
     <section>
       <div class="row">

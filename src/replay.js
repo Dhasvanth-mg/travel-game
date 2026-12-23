@@ -186,6 +186,7 @@ export function playback({
     }
     el("saveReplay").textContent = "Save replay";
     el("saveReplay").hidden = !!liveTape;
+    el("photoMode").hidden = !el("googleCredit").hidden;
     at = frames[0].time;
     previousHUD = el("hud").hidden;
     el("hud").hidden = true;
@@ -307,7 +308,31 @@ export function playback({
     post.render(0);
     if (capture) {
       capture = false;
-      renderer.domElement.toBlob((file) => {
+      // The WebGL canvas excludes the page footer. Keep map and photo credits on exports.
+      const canvas = document.createElement("canvas");
+      const source = renderer.domElement;
+      canvas.width = source.width;
+      canvas.height = source.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(source, 0, 0);
+      const label = el("credits").textContent.replace(/\s+/g, " ").trim();
+      const size = Math.max(11, Math.round(canvas.width / 100));
+      ctx.font = size + "px system-ui";
+      ctx.fillStyle = "rgba(0,0,0,.72)";
+      ctx.fillRect(
+        0,
+        canvas.height - 2 * size,
+        ctx.measureText(label).width + size * 2,
+        2 * size,
+      );
+      ctx.fillStyle = "white";
+      ctx.fillText(
+        label,
+        size,
+        canvas.height - size * 0.66,
+        canvas.width - 2 * size,
+      );
+      canvas.toBlob((file) => {
         if (!file) return;
         const link = document.createElement("a");
         link.href = URL.createObjectURL(file);

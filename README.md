@@ -2,7 +2,7 @@
 
 Open dist/index.html in Chrome. For a fresh checkout install Node 22, run npm ci and npm run build once. The entire dist folder can then move offline. Run npm test with Chrome and Python 3 installed. Tests use a controlled frame clock and temporary audio fixture.
 
-Press G for simulated WGS84 latitude, longitude and heading in degrees clockwise from true north. Drive with WASD, brake with Space and exit with E when stopped. At spawn exit and hold D to enter the pavilion, then drag to look. E near the car returns to driving. R resets the scene. T toggles daylight and dusk. F toggles fog. Y cycles clear, rain, snow and fog. Escape opens a weather selector, local clock and time rate up to 600×. Rain and snow change visibility, grip and road appearance. The sun follows an approximate daily arc. Weather is simulated locally and time is independent of real-world traffic estimates. K saves and L restores in the same browser profile and file location. Choose one or more local audio files for a looping playlist. P pauses or resumes. Reselect files after reopening.
+Press G for simulated WGS84 latitude, longitude and heading in degrees clockwise from true north. Drive with WASD, brake with Space and exit with E when stopped. At spawn exit and hold D to enter the pavilion, then drag to look. E near the car returns to driving. R resets the scene. T toggles daylight and dusk. F toggles fog. Y cycles clear, rain, snow and fog. Escape opens a weather selector, local clock and time rate up to 600×. Rain and snow change visibility, grip and road appearance. The sun follows an approximate daily arc. Weather is simulated locally and time is independent of real-world traffic estimates. K saves and L restores in the same browser profile and file location. Choose local audio for a looping playlist. Press P to pause or resume. Save a station to keep its music after reopening.
 
 ## Views and navigation
 
@@ -65,7 +65,7 @@ Run npm run test:sandbox to check weather, garage changes and a driven delivery 
 
 Press Q after driving. The buffer keeps the last 30 simulation seconds by default. Choose 10, 30 or 60 seconds from Escape. Space toggles playback, arrow keys step through samples and the speed chart seeks through the drive. Use Chase, Front, Drone or Orbit. Drag to orbit and scroll to change distance. Collision and damage markers jump to the event. Save PNG exports the current rendered view. Save replay overwrites one local browser slot. Open it from the pause menu in the same geographic frame.
 
-Playback records car, wheels, lights and nearby traffic poses at up to 30 samples per second. It pauses live physics, uses the currently loaded car appearance and weather, and can wait for map tiles. It does not record audio, pedestrians, historical deformation or on-foot exploration. Returning to the game resumes the live simulation.
+Playback records car, wheels, lights and nearby traffic poses at up to 30 samples per second. It pauses live physics, uses the currently loaded car appearance and weather, and can wait for map tiles. It does not record audio, pedestrians, historical deformation or on-foot exploration. Returning to the game resumes the live simulation. PNG exports include source credits. The PNG control is hidden when Google 3D buildings are active.
 
 ## Exploring on foot
 
@@ -74,3 +74,11 @@ Stop the car and press E to step out. Use WASD, drag to look around and press C 
 A standard browser gamepad works with the left stick for steering or walking and the right stick for looking. Use the triggers to drive, A to brake or jump, B to crouch, left stick click to sprint, X to enter or exit, Y for the camera and the bumpers for sequential shifts. View opens the map and Menu pauses. Use the keyboard or mouse for settings.
 
 At the West College spawn in the generated world, walk right under the orange awning. The glass doors open on approach and the roof keeps rain and snow out. The desk board shows loaded streets, the pavilion location and the simulation clock. Press 1 inside to toggle the lights or 2 to set the clock to 07:00. K and L preserve the light switch. This is a single furnished location, with no time skip for traffic or trips.
+
+## Offline radio
+
+Open Escape and scroll to Offline radio. Choose local music files supported by your browser. For playlist order, select an M3U or M3U8 together with its audio files. The first playlist matches filenames, skips unavailable entries and makes no network requests. Use [ and ] to change songs or P to pause. The panel also controls shuffle and volume.
+
+Name the station and choose Save new station to copy its tracks and shuffle setting to browser storage. Worldwide stations work anywhere. For a local station, the current simulated location becomes its transmitter. Volume falls over the last quarter of the selected radius and returns when you drive back into range. Select a saved station to play it again. Remove preset deletes its saved copy. Stored music can take substantial disk space and is separate from the map cache.
+
+Run npm run test:radio to verify the player with two local WAV samples, or npm run test:places to verify teleport, place search and driving in a new geographic region using the network.

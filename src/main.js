@@ -1,3 +1,4 @@
+import { radio } from "./radio.js";
 import { interior, lodge } from "./pavilion.js";
 import { RaycastResult, Vec3 } from "cannon-es";
 import { people } from "./people.js";
@@ -104,31 +105,6 @@ el("climate").onchange = (e) => {
   atmosphere();
 };
 atmosphere();
-const audio = new Audio();
-let tracks = [],
-  index = 0;
-function play() {
-  audio.src = tracks[index].url;
-  audio
-    .play()
-    .then(() => (el("radio").textContent = tracks[index].name))
-    .catch(() => (el("radio").textContent = "Playback unavailable"));
-}
-el("tracks").onchange = (e) => {
-  audio.pause();
-  tracks.forEach((t) => URL.revokeObjectURL(t.url));
-  tracks = Array.from(e.target.files, (f) => ({
-    url: URL.createObjectURL(f),
-    name: f.name,
-  }));
-  index = 0;
-  if (tracks.length) play();
-  e.target.blur();
-};
-audio.onended = () => {
-  index = (index + 1) % tracks.length;
-  play();
-};
 let timer;
 const message = (text, duration = 1900) => {
   el("msg").textContent = text;
@@ -224,20 +200,7 @@ menu.onclose = () => {
   if (!replay.active()) audioFx.quiet(false);
   keys = {};
 };
-function toggleAudio() {
-  if (!tracks.length) return;
-  if (audio.paused) audio.play().catch(() => message("Playback unavailable"));
-  else audio.pause();
-}
-el("play").onclick = toggleAudio;
-audio.onplay = () => {
-  el("play").hidden = false;
-  el("play").textContent = "Pause music";
-};
-audio.onpause = () => {
-  el("play").textContent = "Play music";
-};
-
+const music = radio(() => (walking ? foot.position : car.position), message);
 function mode(on) {
   if (on !== walking) {
     if (on) world.addBody(foot);
@@ -424,7 +387,8 @@ onkeydown = (e) => {
   if (k === "n") plan.cycle();
   if (k === "x") plan.clear();
   if (k === "h") el("hud").hidden = !el("hud").hidden;
-  if (k === "p") toggleAudio();
+  if (k === "p") music.toggle();
+  if (k === "[" || k === "]") music.skip(k === "[" ? -1 : 1);
   if (k === "g") el("gps").hidden = !el("gps").hidden;
   if (k === "f" || k === "t" || k === "y") {
     if (k === "f") climate.weather = fog ? "Clear" : "Fog";
@@ -684,6 +648,7 @@ function frame(t) {
     crouch,
   );
   trip.update(elapsed, car.position);
+  music.update(t);
   body.position.copy(car.position).sub(origin);
   body.quaternion.copy(car.quaternion);
   wheels.forEach((m, i) => {

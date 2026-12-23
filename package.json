@@ -12,6 +12,8 @@
     "test:online": "npm run build && node tests/online.js",
     "test:cache": "npm run build && node tests/cache.js",
     "test:sandbox": "npm run build && node tests/sandbox.js",
+    "test:radio": "npm run build && node tests/radio.js",
+    "test:places": "npm run build && node tests/places.js",
     "test:views": "npm run build && node tests/views.js"
   },
   "repository": {
