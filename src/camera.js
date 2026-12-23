@@ -2,7 +2,7 @@ import * as T from "three";
 import { Vec3, RaycastResult } from "cannon-es";
 import { world } from "./physics.js";
 
-export const modes = ["Chase", "Hood", "Driver"];
+export const modes = ["Chase", "Hood", "Driver", "Aerial"];
 const heading = new T.Euler(0, 0, 0, "YXZ"),
   aim = new T.Vector3(),
   arm = new T.Vector3();
@@ -11,9 +11,17 @@ const from = new Vec3(),
   hit = new RaycastResult();
 
 export function cameraRig(camera, canvas) {
-  const view = { mode: 0, pitch: 0, range: 6.3 };
+  const view = { mode: 0, pitch: 0, range: 6.3, height: 92 };
   canvas.onwheel = (event) => {
     event.preventDefault();
+    if (view.mode === 3) {
+      view.height = T.MathUtils.clamp(
+        (view.height ?? 92) * Math.exp(event.deltaY * 0.001),
+        25,
+        180,
+      );
+      return;
+    }
     view.range = T.MathUtils.clamp(
       view.range * Math.exp(event.deltaY * 0.001),
       4.75,
@@ -59,6 +67,17 @@ export function cameraRig(camera, canvas) {
     if (view.mode === 1) return hood(body, yaw, view.pitch);
     const angle =
       follow(heading.setFromQuaternion(body.quaternion, "YXZ").y) + yaw;
+    if (view.mode === 3) {
+      const tilt = T.MathUtils.clamp(0.38 - view.pitch, 0.015, 0.83);
+      const height = view.height ?? 92;
+      const reach = height * Math.tan(tilt);
+      camera.position.copy(body.position);
+      camera.position.y += height;
+      camera.position.x += Math.sin(angle) * reach;
+      camera.position.z += Math.cos(angle) * reach;
+      camera.rotation.set(tilt - Math.PI / 2, angle, 0, "YXZ");
+      return;
+    }
     const pitch = 0.27 - 0.08 * pace + view.pitch,
       range = view.range * (1 - 0.13 * pace);
     aim.copy(body.position);

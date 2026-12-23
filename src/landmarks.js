@@ -1,6 +1,9 @@
 import * as T from "three";
 import stadium from "../data/stadium.json" with { type: "json" };
 import { project } from "./projection.js";
+import { towerAxis, towerCentre, buildTower } from "./tower.js";
+
+export { towerCentre };
 
 // Hand-modelled places the generic extruder cannot describe. Positions come
 // from OpenStreetMap; heights and structure are approximations.
@@ -43,7 +46,11 @@ function beaver(ox, oz, sample, { add, box, slab }, outline, center) {
   const ax = (ahead[0] - cx) / length,
     az = (ahead[1] - cz) / length;
   // u runs along the field, v across it.
-  const at = (u, v, y) => [cx + u * ax - v * az - ox, y, cz + u * az + v * ax - oz];
+  const at = (u, v, y) => [
+    cx + u * ax - v * az - ox,
+    y,
+    cz + u * az + v * ax - oz,
+  ];
   const base = Math.min(...outline.map(([x, z]) => sample(x, z)));
   const turf = Math.max(
     ...[-60, 0, 60].flatMap((u) =>
@@ -145,7 +152,13 @@ function beaver(ox, oz, sample, { add, box, slab }, outline, center) {
       const [x0, y0, z0] = from,
         [x1, y1, z1] = to;
       const across = Math.hypot(x1 - x0, z1 - z0) < 0.01;
-      const w = across ? [b.point(b.outer, 0)[0] - a.point(a.outer, 0)[0], 0, b.point(b.outer, 0)[2] - a.point(a.outer, 0)[2]] : [0, 1, 0];
+      const w = across
+        ? [
+            b.point(b.outer, 0)[0] - a.point(a.outer, 0)[0],
+            0,
+            b.point(b.outer, 0)[2] - a.point(a.outer, 0)[2],
+          ]
+        : [0, 1, 0];
       const k = thick / (Math.hypot(...w) || 1);
       steel.push({
         p: [
@@ -237,7 +250,12 @@ function beaver(ox, oz, sample, { add, box, slab }, outline, center) {
   add(
     mesh([
       {
-        p: [at(-55, -25, floor), at(-55, 25, floor), at(55, 25, floor), at(55, -25, floor)],
+        p: [
+          at(-55, -25, floor),
+          at(-55, 25, floor),
+          at(55, 25, floor),
+          at(55, -25, floor),
+        ],
         t: [
           [0, 0],
           [0, 1],
@@ -251,7 +269,12 @@ function beaver(ox, oz, sample, { add, box, slab }, outline, center) {
   add(
     mesh([
       {
-        p: [at(-68, -42, floor - 0.08), at(-68, 42, floor - 0.08), at(68, 42, floor - 0.08), at(68, -42, floor - 0.08)],
+        p: [
+          at(-68, -42, floor - 0.08),
+          at(-68, 42, floor - 0.08),
+          at(68, 42, floor - 0.08),
+          at(68, -42, floor - 0.08),
+        ],
         t: [
           [0, 0],
           [0, 1],
@@ -287,7 +310,12 @@ function beaver(ox, oz, sample, { add, box, slab }, outline, center) {
       const w = u + face;
       const flip = face > 0 ? -1 : 1;
       banner.push({
-        p: [at(w, -16 * flip, y + 3), at(w, 16 * flip, y + 3), at(w, 16 * flip, y + 10), at(w, -16 * flip, y + 10)],
+        p: [
+          at(w, -16 * flip, y + 3),
+          at(w, 16 * flip, y + 3),
+          at(w, 16 * flip, y + 10),
+          at(w, -16 * flip, y + 10),
+        ],
         t: [
           [0, 0],
           [1, 0],
@@ -316,21 +344,38 @@ export const landmarkCentre = () =>
   project(stadium.center[1], stadium.center[0]);
 
 export function landmarks(x, z, size, sample, tools) {
-  const outline = stadium.outline.map(([lat, lon]) => project(lon, lat));
-  const center = project(stadium.center[1], stadium.center[0]);
-  if (
-    center[0] >= x &&
-    center[0] < x + size &&
-    center[1] >= z &&
-    center[1] < z + size
-  )
-    beaver(x, z, sample, tools, outline, center);
+  // Only the tile containing the centre emits a landmark. All tiles touching
+  // its footprint still suppress the map's opaque building extrusions.
+  const overlaps = ([u, v], pad = 0) =>
+    u >= x - pad && u < x + size + pad && v >= z - pad && v < z + size + pad;
+  const center = landmarkCentre();
+  const tower = towerCentre();
+  const covers = [];
+  if (overlaps(center, 210)) {
+    const outline = stadium.outline.map(([lat, lon]) => project(lon, lat));
+    if (overlaps(center)) beaver(x, z, sample, tools, outline, center);
+    covers.push((point) => inside(point, outline));
+  }
+  if (overlaps(tower, 105)) {
+    const angle = towerAxis(tower),
+      c = Math.cos(angle),
+      s = Math.sin(angle);
+    if (overlaps(tower)) buildTower(x, z, sample, tools, tower, angle);
+    covers.push(([u, v]) => {
+      const dx = u - tower[0],
+        dz = v - tower[1];
+      return (
+        Math.max(Math.abs(dx * c - dz * s), Math.abs(dx * s + dz * c)) < 65
+      );
+    });
+  }
   return {
     covers(pts) {
+      if (!covers.length) return false;
       const mid = [0, 1].map(
         (k) => pts.reduce((sum, p) => sum + p[k], 0) / pts.length,
       );
-      return inside(mid, outline);
+      return covers.some((hit) => hit(mid));
     },
   };
 }

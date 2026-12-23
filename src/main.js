@@ -26,8 +26,9 @@ import { cameraRig, modes } from "./camera.js";
 import { daylight } from "./light.js";
 import { navigation, away } from "./projection.js";
 import { arrival, teleporter, teleport, frame as place } from "./teleport.js";
+import { towerAxis } from "./tower.js";
 import { closest } from "./routes.js";
-import { landmarkCentre } from "./landmarks.js";
+import { landmarkCentre, towerCentre } from "./landmarks.js";
 import { roadWidth } from "./terrain.js";
 import { sharedSession } from "./session.js";
 import { drive, shift } from "./drivetrain.js";
@@ -120,7 +121,7 @@ const plan = roadMap(stream);
 const audioFx = sound();
 const trafficClock = el("trafficClock");
 const others = traffic(scene, stream, {
-  clock: () => trafficClock.value === "game" ? climate.minutes / 60 : null,
+  clock: () => (trafficClock.value === "game" ? climate.minutes / 60 : null),
   honk: (driver) =>
     audioFx.horn(
       Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
@@ -190,9 +191,14 @@ const menu = el("menu");
 el("pause").onclick = () => {
   keys = {};
   audioFx.quiet(true);
-  const status=photoreal.status ?? (photoreal.active?"active":"off");
-  el("surfaceReadout").textContent=stream.scenery()+" / "+(photoreal.active?"Google 3D buildings":"Generated buildings")+
-    (["error","unavailable","loading"].includes(status)?" (Google 3D "+status+")":"");
+  const status = photoreal.status ?? (photoreal.active ? "active" : "off");
+  el("surfaceReadout").textContent =
+    stream.scenery() +
+    " / " +
+    (photoreal.active ? "Google 3D buildings" : "Generated buildings") +
+    (["error", "unavailable", "loading"].includes(status)
+      ? " (Google 3D " + status + ")"
+      : "");
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
@@ -223,6 +229,7 @@ function restore(s) {
     else location.href = new URL("live.html", location.href).href;
     return;
   }
+  arrivalView = null;
   plan.state.waypoint = s.waypoint ?? null;
   shop.restore(s.setup);
   trip.restore(s.trip);
@@ -283,7 +290,8 @@ const snapshot = () =>
 let nextFix = 0,
   nextReport = 0,
   google = false;
-let glance = 0;
+let glance = 0,
+  arrivalView = null;
 let initial = snapshot();
 const share = sharedSession(el("resume"), restore, message);
 if (sessionStorage.restore) {
@@ -336,12 +344,15 @@ onkeydown = (e) => {
     thirdPerson = !thirdPerson;
     message(thirdPerson ? "Third person" : "First person");
   }
-  if (k === "c" && !walking) {
-    view.mode = (view.mode + 1) % modes.length;
+  if ((k === "c" || k === "4") && !walking) {
+    arrivalView = null;
+    view.mode =
+      k === "4" ? (view.mode === 3 ? 0 : 3) : (view.mode + 1) % modes.length;
     yaw = view.pitch = 0;
     message(modes[view.mode] + " camera");
   }
   if (k === "e") {
+    arrivalView = null;
     if (walking) {
       if (foot.position.distanceTo(car.position) < 3.3) {
         mode(false);
@@ -440,8 +451,9 @@ renderer.domElement.addEventListener(
 renderer.domElement.onpointermove = (e) => {
   if (replay.active()) return replay.look(e);
   if (e.buttons !== 1) return;
+  arrivalView = null;
   yaw -= e.movementX * 0.005;
-  const orbit = !walking && view.mode === 0;
+  const orbit = !walking && (view.mode === 0 || view.mode === 3);
   view.pitch = T.MathUtils.clamp(
     view.pitch + e.movementY * (orbit ? 0.004 : -0.004),
     orbit ? -0.38 : -1.35,
@@ -481,18 +493,33 @@ function land() {
   // Arrive far enough from a large landmark to actually see it.
   const [sx, sz] = landmarkCentre();
   const keep = Math.hypot(landing.x - sx, landing.z - sz) < 60 ? 170 : 0;
-  const roads = stream
-    .maps()
-    .flatMap((t) => t.roads)
-    .filter(
-      (r) =>
-        roadWidth(r[4]) >= 6 && (!keep || closest([sx, sz], [r])?.gap >= keep),
-    );
+  const mapped = stream.maps().flatMap((t) => t.roads);
+  const roads = mapped.filter(
+    (r) =>
+      roadWidth(r[4]) >= 6 && (!keep || closest([sx, sz], [r])?.gap >= keep),
+  );
   // Street level first: an address is not on the flyover above it.
   const level = roads.filter((r) => !r[4]?.deck);
+  const tower = towerCentre();
+  const paris = Math.hypot(landing.x - tower[0], landing.z - tower[1]) < 65;
+  const axis = paris ? towerAxis(tower) : 0;
+  // From the river crossing all four legs are visible and the car is on a road.
+  const bridge = paris
+    ? closest(
+        [
+          tower[0] + 186 * Math.cos(axis) - 6 * Math.sin(axis),
+          tower[1] - 186 * Math.sin(axis) - 6 * Math.cos(axis),
+        ],
+        mapped.filter((r) => r[4]?.bridge),
+      )
+    : null;
   const low = closest([landing.x, landing.z], level);
   const hit =
-    low && low.gap < 60 ? low : closest([landing.x, landing.z], roads);
+    bridge?.gap < 36
+      ? bridge
+      : low && low.gap < 60
+        ? low
+        : closest([landing.x, landing.z], roads);
   let x = landing.x,
     z = landing.z,
     heading = 0,
@@ -523,6 +550,10 @@ function land() {
   if (Math.hypot(...toward) > 25) {
     const turn = Math.atan2(-toward[0], -toward[1]) - heading;
     glance = yaw = Math.atan2(Math.sin(turn), Math.cos(turn));
+  }
+  if (paris && bridge && hit === bridge) {
+    const angle = Math.atan2(x - tower[0], z - tower[1]);
+    arrivalView = { angle };
   }
   car.velocity.setZero();
   car.angularVelocity.setZero();
@@ -578,7 +609,13 @@ function frame(t) {
     return;
   }
   if (landing) land();
-  if (glance && (keys.w || keys.s)) yaw = glance = 0;
+  if (
+    (glance || arrivalView) &&
+    (keys.w || keys.s || pad.gas || pad.lookX || pad.lookY)
+  ) {
+    yaw = glance = 0;
+    arrivalView = null;
+  }
   if (pendingHeight) {
     for (const [b, s, clearance] of [
       [car, pendingHeight.car, 0.85],
@@ -610,7 +647,8 @@ function frame(t) {
     walking ? -1.35 : -0.38,
     1.12,
   );
-  if (!walking && view.mode !== 0) yaw = T.MathUtils.clamp(yaw, -1.35, 1.35);
+  if (!walking && view.mode !== 0 && view.mode !== 3)
+    yaw = T.MathUtils.clamp(yaw, -1.35, 1.35);
   const crouch = !!(keys.z || pad.crouch);
   const pedestrians = crowd.update(
     elapsed,
@@ -689,6 +727,12 @@ function frame(t) {
         camera.rotateX(-0.115);
       }
     }
+  } else if (arrivalView) {
+    const { angle } = arrivalView;
+    camera.position
+      .copy(body.position)
+      .add(new T.Vector3(Math.sin(angle) * 12, 1.04, Math.cos(angle) * 12));
+    camera.rotation.set(0.455, angle, 0, "YXZ");
   } else
     placeCamera(
       body,
@@ -737,7 +781,11 @@ function frame(t) {
   el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));
   // A wider lens and a touch of blur sell the speed.
   const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 25) / 135);
-  const lens = 64 + rush * 28;
+  const lens = arrivalView
+    ? 78
+    : view.mode === 3 && !walking
+      ? 59
+      : 64 + rush * 28;
   if (Math.abs(lens - camera.fov) > 0.05) {
     camera.fov += (lens - camera.fov) * Math.min(1, elapsed * 3);
     camera.updateProjectionMatrix();

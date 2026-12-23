@@ -50,6 +50,14 @@ assert(over.roads.some((r) => r[4].deck && r[4].bridge));
 const ramp = at(over.roads, -60, 0, () => true)[0];
 assert(ramp > 12 && ramp < deck, "approach climbs " + ramp);
 
+const river = elevate(
+  [road([0, 0], [160, 0], 1, { bridge: true, kind: "service", oneway: true })],
+  flat,
+);
+assert(
+  river.roads.length >= 8 && river.roads.every((r) => r[4].deck && r[4].oneway),
+);
+
 // An underpass: a short tunnel beneath a road.
 const below = elevate(
   [

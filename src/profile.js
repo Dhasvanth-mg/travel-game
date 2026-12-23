@@ -61,9 +61,8 @@ function graph(roads) {
   }
   for (const road of roads) {
     const [[x, z], [u, v], name, layer = 0, profile = {}] = road;
-    // Parking ramps and station decks are too tangled to drive.
-    if (profile.kind === "service" && (profile.bridge || profile.tunnel))
-      continue;
+    // Single-lane service bridges can be the only way across a river.
+    if (profile.kind === "service" && profile.tunnel) continue;
     const length = Math.hypot(u - x, v - z);
     const count = Math.max(1, Math.ceil(length / PIECE));
     let a = node(x, z);
