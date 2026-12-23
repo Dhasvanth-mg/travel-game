@@ -168,20 +168,35 @@ export const foot = new C.Body({
 world.addContactMaterial(
   new C.ContactMaterial(foot.material, world.defaultMaterial, { friction: 0 }),
 );
-export function tick(keys, walking, yaw, wet) {
-  const gas = +!!keys.w - !!keys.s,
-    turn = +!!keys.a - !!keys.d;
-  if (walking) {
-    foot.velocity.x = -4 * (Math.sin(yaw) * gas + Math.cos(yaw) * turn);
-    foot.velocity.z = 4 * (Math.sin(yaw) * turn - Math.cos(yaw) * gas);
+export function jump() {
+  const grounded = world.contacts.some(
+    (c) => (c.bi === foot && c.ni.y < -0.6) || (c.bj === foot && c.ni.y > 0.6),
+  );
+  if (grounded && foot.velocity.y < 0.5) {
+    foot.velocity.y = 4.6;
+    return true;
   }
-
+  return false;
+}
+export function tick(keys, walking, yaw, wet) {
+  const gas = +!!keys.w - !!keys.s || keys.pad?.gas || 0;
+  const turn = +!!keys.a - !!keys.d || keys.pad?.turn || 0;
+  if (walking) {
+    const pace =
+      (keys.z || keys.pad?.crouch
+        ? 1.35
+        : keys.shift || keys.pad?.sprint
+          ? 6.7
+          : 4) / Math.max(1, Math.hypot(gas, turn));
+    foot.velocity.x = -pace * (Math.sin(yaw) * gas + Math.cos(yaw) * turn);
+    foot.velocity.z = pace * (Math.sin(yaw) * turn - Math.cos(yaw) * gas);
+  }
   const speed = -car.vectorToLocalFrame(car.velocity).z;
   const { braking, force } = transmission(
     speed,
     walking ? 0 : gas,
     walking ? 0 : turn,
-    walking || keys[" "],
+    walking || keys[" "] || keys.pad?.brake,
     1 / 90,
   );
   drive.braking = braking;

@@ -66,3 +66,9 @@ Run npm run test:sandbox to check weather, garage changes and a driven delivery 
 Press Q after driving. The buffer keeps the last 30 simulation seconds by default. Choose 10, 30 or 60 seconds from Escape. Space toggles playback, arrow keys step through samples and the speed chart seeks through the drive. Use Chase, Front, Drone or Orbit. Drag to orbit and scroll to change distance. Collision and damage markers jump to the event. Save PNG exports the current rendered view. Save replay overwrites one local browser slot. Open it from the pause menu in the same geographic frame.
 
 Playback records car, wheels, lights and nearby traffic poses at up to 30 samples per second. It pauses live physics, uses the currently loaded car appearance and weather, and can wait for map tiles. It does not record audio, pedestrians, historical deformation or on-foot exploration. Returning to the game resumes the live simulation.
+
+## Exploring on foot
+
+Stop the car and press E to step out. Use WASD, drag to look around and press C for a follow camera. Shift runs, Space jumps and Z crouches. Walk back within 3.3 m and press E to drive again. Escape controls pedestrian density. People follow short sidewalk and crossing paths where road and building data allow. Fewer walk at night. Their bodies are visual only.
+
+A standard browser gamepad works with the left stick for steering or walking and the right stick for looking. Use the triggers to drive, A to brake or jump, B to crouch, left stick click to sprint, X to enter or exit, Y for the camera and the bumpers for sequential shifts. View opens the map and Menu pauses. Use the keyboard or mouse for settings.

@@ -1065,6 +1065,7 @@
     </section><section>
       <h2>Weather and time</h2>
       <div class="settings">
+        <label>Pedestrians <select id="population"><option value="0">Off</option><option value="12" selected>Normal</option><option value="28">Busy</option></select></label>
         <label>Conditions <select id="climate"><option>Clear</option><option>Rain</option><option>Snow</option><option>Fog</option></select></label>
         <label>Local time <input type="time" id="clockTime" value="11:00"></label>
         <label>Clock <select id="clockRate"><option value="0">Fixed</option><option value="1">Real time</option><option value="30">30×</option><option value="120">120×</option><option value="600">600×</option></select></label>
@@ -1074,6 +1075,9 @@
       <h2>Controls</h2>
       <div id="bindings">
         <div>Drive or walk <kbd>W A S D</kbd></div>
+        <div>Sprint <kbd>Shift</kbd></div>
+        <div>Jump on foot <kbd>Space</kbd></div>
+        <div>Crouch <kbd>Z</kbd></div>
         <div>Brake <kbd>Space</kbd></div>
         <div>Enter or exit <kbd>E</kbd></div>
         <div>Respawn <kbd>R</kbd></div>
@@ -1095,6 +1099,7 @@
         <div>Traffic <kbd>B</kbd></div>
         <div>Repair the car <kbd>U</kbd></div>
       </div>
+      <p>Standard controller · Steer or walk with the left stick, look with the right. Use triggers to drive, A to brake or jump, X to enter or exit, Y for the camera, and bumpers to shift. Press the left stick to sprint. Hold B to crouch.</p>
       <p>
         Press M to open the map, then click to set a waypoint. A solid line
         follows nearby roads. Dashes show the direct bearing. At spawn, exit and

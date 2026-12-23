@@ -208,6 +208,53 @@ try {
   await key("Escape");
   await run(1);
   assert(Math.abs((await save()).car.position.z) < 1);
+  assert(Number(await p.getAttribute("#population", "data-count")) > 3);
+  await key("Escape");
+  await p.selectOption("#population", "28");
+  await click("#continue");
+  await run(3);
+  const busy = Number(await p.getAttribute("#population", "data-count"));
+  console.log("Visible walkers", busy);
+  await key("e");
+  await key("c");
+  await run(8);
+  await shot("walk");
+  const standing = await save();
+  assert(standing.walking && standing.thirdPerson);
+  await key("Space");
+  await run(3);
+  assert((await save()).foot.position.y > standing.foot.position.y + 0.5);
+  await run(10);
+  await p.keyboard.down("Shift");
+  await p.keyboard.down("w");
+  await run(6);
+  await p.keyboard.up("Shift");
+  const sprint = await save();
+  assert(standing.foot.position.z - sprint.foot.position.z > 3);
+  await p.keyboard.down("z");
+  await run(6);
+  assert(sprint.foot.position.z - (await save()).foot.position.z < 1.3);
+  await p.keyboard.up("z");
+  await p.keyboard.up("w");
+  await key("r");
+  await run(2);
+  await key("Escape");
+  await p.selectOption("#population", "0");
+  await click("#continue");
+  await run(1);
+  assert.equal(await p.getAttribute("#population", "data-count"), "0");
+  await p.evaluate(() => {
+    const pad = {
+      mapping: "standard",
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+      axes: [-0.48, 0, 0, 0],
+    };
+    pad.buttons[7].value = 0.7;
+    Object.defineProperty(navigator, "getGamepads", { value: () => [pad] });
+  });
+  await run(10);
+  const controller = await save();
+  assert(controller.car.position.z < -0.5 && controller.drive.angle > 0);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

@@ -1,3 +1,6 @@
+import { RaycastResult, Vec3 } from "cannon-es";
+import { people } from "./people.js";
+import { controller } from "./controller.js";
 import { playback } from "./replay.js";
 import { garage, payload } from "./garage.js";
 import { setup } from "./setup.js";
@@ -30,7 +33,7 @@ import { damage } from "./damage.js";
 import { keepsLeft } from "./flow.js";
 import * as T from "three";
 import { district, nightLights } from "./stream";
-import { world, car, foot, rig, tick, wear, GROUND } from "./physics";
+import { world, car, foot, rig, tick, wear, GROUND, jump } from "./physics";
 const el = (id) => document.getElementById(id);
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(65, 1, 0.06, 1200),
@@ -56,6 +59,9 @@ if (landing) {
   car.aabbNeedsUpdate = true;
 }
 const stream = district(terrainRoot);
+const crowd = people(scene, stream);
+const gamepad = controller();
+let thirdPerson = false;
 stream(car.position);
 const { body, windows, wheels, lights } = vehicle();
 // Before the cockpit goes in, so that only the bodywork can be dented.
@@ -264,6 +270,9 @@ function restore(s) {
       b[k].copy(state[k]);
     b.aabbNeedsUpdate = true;
   }
+  thirdPerson = !!s.thirdPerson;
+  if (["0", "12", "28"].includes(s.population))
+    el("population").value = s.population;
   yaw = s.yaw;
   Object.assign(climate, conditions(s.climate ?? s));
   Object.assign(view, s.view ?? { mode: 0, pitch: 0, range: 6.3 });
@@ -280,6 +289,8 @@ const snapshot = () =>
   JSON.stringify({
     at: place(),
     walking,
+    thirdPerson,
+    population: el("population").value,
     waypoint: plan.state.waypoint,
     view,
     yaw,
@@ -293,6 +304,10 @@ const snapshot = () =>
     foot: state(foot),
     drive,
   });
+let nextFix = 0,
+  nextReport = 0,
+  google = false;
+let glance = 0;
 let initial = snapshot();
 const share = sharedSession(el("resume"), restore, message);
 if (sessionStorage.restore) {
@@ -331,6 +346,11 @@ onkeydown = (e) => {
   if (k === " ") e.preventDefault();
   keys[k] = true;
   if (e.repeat) return;
+  if (k === " " && walking) jump();
+  if (k === "c" && walking) {
+    thirdPerson = !thirdPerson;
+    message(thirdPerson ? "Third person" : "First person");
+  }
   if (k === "c" && !walking) {
     view.mode = (view.mode + 1) % modes.length;
     yaw = view.pitch = 0;
@@ -445,10 +465,7 @@ renderer.domElement.onpointermove = (e) => {
 };
 let last = performance.now(),
   acc = 0;
-let nextFix = 0,
-  nextReport = 0,
-  google = false;
-let glance = 0;
+
 // What drivers have to steer around: the player's car, and the player on foot.
 function obstacles() {
   const forward = car.quaternion.vmult({ x: 0, y: 0, z: -1 });
@@ -530,7 +547,12 @@ function land() {
   message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
 }
 function frame(t) {
+  const pad = gamepad(
+    walking,
+    !menu.open && !replay.active() && document.activeElement.id !== "place",
+  );
   if (replay.active()) {
+    crowd.hide();
     last = t;
     replay.frame(t, dusk || climate.weather !== "Clear");
     requestAnimationFrame(frame);
@@ -595,11 +617,32 @@ function frame(t) {
   if (minute !== Math.floor(climate.minutes)) atmosphere();
   const weather = climates[climate.weather];
   lighting.wind(elapsed, weather.wind);
+  keys.pad = pad;
+  yaw -= elapsed * (pad.lookX ?? 0) * 2;
+  view.pitch = T.MathUtils.clamp(
+    view.pitch - elapsed * (pad.lookY ?? 0) * 1.75,
+    walking ? -1.35 : -0.38,
+    1.12,
+  );
+  if (!walking && view.mode !== 0) yaw = T.MathUtils.clamp(yaw, -1.35, 1.35);
+  const crouch = !!(keys.z || pad.crouch);
+  const pedestrians = crowd.update(
+    elapsed,
+    walking ? foot.position : car.position,
+    climate.minutes / 60,
+    others.cars(),
+    {
+      x: car.position.x,
+      z: car.position.z,
+      vx: car.velocity.x,
+      vz: car.velocity.z,
+    },
+  );
   acc += elapsed;
   last = t;
   while (acc >= 1 / 90) {
     const focus = walking ? foot.position : car.position;
-    others.step(1 / 90, focus, obstacles());
+    others.step(1 / 90, focus, obstacles().concat(pedestrians));
     tick(keys, walking, yaw, weather.grip);
     acc -= 1 / 90;
   }
@@ -611,6 +654,13 @@ function frame(t) {
   );
   terrainRoot.position.copy(origin).negate();
   others.render(origin);
+  crowd.render(
+    origin,
+    walking && thirdPerson ? foot : null,
+    yaw,
+    elapsed,
+    crouch,
+  );
   trip.update(elapsed, car.position);
   body.position.copy(car.position).sub(origin);
   body.quaternion.copy(car.quaternion);
@@ -622,8 +672,29 @@ function frame(t) {
   });
   if (walking) {
     camera.position.copy(foot.position).sub(origin);
-    camera.position.y += 1.29;
+    camera.position.y += crouch ? 0.86 : 1.29;
     camera.rotation.set(view.pitch, yaw, 0, "YXZ");
+    if (thirdPerson) {
+      const target = camera.position.clone().add(origin);
+      const arm = new T.Vector3(0.33, 0.52, 3.65).applyQuaternion(
+        camera.quaternion,
+      );
+      const end = target.clone().add(arm);
+      const hit = new RaycastResult();
+      const distance = world.raycastClosest(
+        new Vec3().copy(target),
+        new Vec3().copy(end),
+        { collisionFilterMask: 1 | GROUND | 2 },
+        hit,
+      )
+        ? Math.max(0, hit.distance - 0.18)
+        : arm.length();
+      if (distance < 0.5) crowd.render(origin, null, yaw, 0, crouch);
+      else {
+        camera.position.add(arm.setLength(distance));
+        camera.rotateX(-0.115);
+      }
+    }
   } else
     placeCamera(
       body,
@@ -646,7 +717,12 @@ function frame(t) {
   audioFx.update({
     rpm: drive.rpm,
     speed: Math.hypot(car.velocity.x, car.velocity.z),
-    throttle: !walking && (keys.w || keys.s) && !drive.braking ? 1 : 0,
+    throttle:
+      !walking && !drive.braking
+        ? keys.w || keys.s
+          ? 1
+          : Math.abs(pad.gas ?? 0)
+        : 0,
     rain: climate.weather === "Rain",
     slip: Math.max(0, Math.abs(side) - 1.2),
     walking,

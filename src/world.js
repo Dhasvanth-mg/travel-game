@@ -388,9 +388,20 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   }
   pack(ground(x, z, sample), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
-  for (const [color, list] of kept)
-    pack(mergeGeometries(list), color, true);
+  for (const [color, list] of kept) pack(mergeGeometries(list), color, true);
   const map = {
+    walks: far
+      ? []
+      : segments
+          .filter((r) => !r[4]?.bridge && !r[4]?.tunnel)
+          .map((r) => clipRoad(r, x, z, size))
+          .filter(Boolean),
+    crossings:
+      away || far
+        ? []
+        : crossings.filter(
+            ([u, v]) => u >= x && u < x + size && v >= z && v < z + size,
+          ),
     outlines,
     under,
     roads: near.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
@@ -439,9 +450,7 @@ self.onmessage = async ({ data: { key, online, anchors, frame, far } }) => {
   } catch (error) {
     if (!geo) throw error;
     console.warn(error.message);
-    geo = away
-      ? { around: [], blocks: [], footprints: [], areas: [] }
-      : null;
+    geo = away ? { around: [], blocks: [], footprints: [], areas: [] } : null;
     tile = generate(key, geo, dem, { far, anchors });
   }
   tile.source = mapped
