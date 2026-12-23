@@ -61,15 +61,18 @@ export function streetView(
     if (stamp === revision) return;
     revision = stamp;
     const canvas = renderer.domElement;
-    const w = Math.min(canvas.width, Math.floor((canvas.height * 4) / 3)),
-      h = Math.round(0.75 * w);
+    // WebGLRenderer takes CSS pixels. drawImage reads drawing-buffer pixels.
+    const h = Math.floor(Math.min(canvas.height, canvas.width * 0.75) / 3) * 3,
+      w = (h / 3) * 4;
+    const ratio = renderer.getPixelRatio();
+    const previous = renderer.getViewport(new T.Vector4());
     camera.position.set(x, y + 1.55, z).add(terrainRoot.position);
     camera.rotation.set(0.027, 0, 0);
     lighting.follow(camera, camera.position);
     const wasVisible = vehicle.map((obj) => obj.visible);
     try {
       for (const obj of vehicle) obj.visible = false;
-      renderer.setViewport(0, 0, w, h);
+      renderer.setViewport(0, 0, w / ratio, h / ratio);
       renderer.render(scene, camera);
       output
         .getContext("2d")
@@ -86,7 +89,7 @@ export function streetView(
         );
       output.dataset.frame = shot.id;
     } finally {
-      renderer.setViewport(0, 0, canvas.width, canvas.height);
+      renderer.setViewport(previous);
       vehicle.forEach((obj, i) => (obj.visible = wasVisible[i]));
     }
   }

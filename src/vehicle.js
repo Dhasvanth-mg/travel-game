@@ -158,7 +158,7 @@ function plate() {
   mesh.position.set(0, -0.042, 2.129);
   return mesh;
 }
-export const finishes = { paint, red, stop, reverse };
+export const finishes = { paint, rim, red, stop, reverse };
 
 // A bare shell has no plate or headlight beams, for use as traffic.
 export function vehicle({ bare = false } = {}) {
@@ -338,8 +338,10 @@ export function vehicle({ bare = false } = {}) {
     body.add(spot, spot.target);
     return spot;
   });
-  function lights(braking, reversing, dark) {
-    for (const spot of beams) spot.intensity = dark ? 90 : 0;
+  function lights(braking, reversing, dark, broken = []) {
+    beams.forEach(
+      (spot, i) => (spot.intensity = dark && !broken[i] ? 90 : 0),
+    );
     // Values above one are what the bloom pass picks up.
     red.color.set(braking ? 0xff4230 : 0xbb221c);
     red.color.multiplyScalar(braking ? 4 : dark ? 2.4 : 1);

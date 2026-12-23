@@ -1,14 +1,53 @@
 import * as T from "three";
 import { keepStreet } from "./hybrid.js";
 
+// Road surface for bridges and ramps, matching the paint on the ground. One
+// repeat covers 12 metres of road.
+const roads = new Map();
+export function roadSurface(key) {
+  if (roads.has(key)) return roads.get(key);
+  const [, lanes, oneway, width] = key.split("|").map(Number);
+  const full = width + 1.4;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  const scale = canvas.width / full;
+  ctx.fillStyle = "#a8a397";
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.fillStyle = "#595a5b";
+  ctx.fillRect(0.7 * scale, 0, width * scale, 512);
+  const line = (offset, color, thick, dashed) => {
+    ctx.fillStyle = color;
+    const u = (full / 2 + offset - thick / 2) * scale;
+    for (let v = 0; v < 512; v += dashed ? 384 : 512)
+      ctx.fillRect(u, v, thick * scale, dashed ? 130 : 512);
+  };
+  for (const side of [-1, 1])
+    line(side * (width / 2 - 0.32), "#d3d0c2", 0.13, false);
+  const middle = !oneway && width >= 7;
+  if (middle)
+    for (const side of [-1, 1]) line(side * 0.14, "#dba744", 0.13, false);
+  for (let i = 1; i < lanes; i++)
+    if (!middle || i !== lanes / 2)
+      line(((width - 1) / lanes) * (i - lanes / 2), "#ebe8d9", 0.145, true);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 16;
+  roads.set(key, map);
+  return map;
+}
+
 function randomSequence() {
   let state = 573;
   return () =>
     ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 // Use independent frequencies for aggregate, wear, and larger resurfaced patches.
+export const surfaceWeather={value:0};
 let grain;
-export function pavementDetail(material) {
+export function pavementDetail(material, hybrid = true) {
   if (!grain) {
     const random = randomSequence();
     grain = new T.DataTexture(
@@ -24,9 +63,10 @@ export function pavementDetail(material) {
     grain.needsUpdate = true;
   }
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.roadWeather=surfaceWeather;
     shader.uniforms.surfaceNoise = { value: grain };
     shader.fragmentShader =
-      "uniform sampler2D surfaceNoise;\n" +
+      "uniform float roadWeather; uniform sampler2D surfaceNoise;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
@@ -35,10 +75,13 @@ export function pavementDetail(material) {
       float wear=texture2D(surfaceNoise,vMapUv*3.).r-.5;
       float stain=texture2D(surfaceNoise,vMapUv).r-.5;
       diffuseColor.rgb *= 1.+grit*.45+wear*.24+stain*.17;
+      if(roadWeather<0.) diffuseColor.rgb*=.62+stain*.25;
+      if(roadWeather>0.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.83,.9),clamp(.45+stain*.45+wear*.19,.16,.88));
    `,
       );
-    keepStreet(shader);
+    if (hybrid) keepStreet(shader);
   };
+  material.customProgramCacheKey = () => "ground" + hybrid;
 }
 
 let canopy;

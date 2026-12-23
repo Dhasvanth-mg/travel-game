@@ -1,3 +1,18 @@
+import { radio } from "./radio.js";
+import { interior, lodge } from "./pavilion.js";
+import { RaycastResult, Vec3 } from "cannon-es";
+import { people } from "./people.js";
+import { controller } from "./controller.js";
+import { playback } from "./replay.js";
+import { garage, payload } from "./garage.js";
+import { setup } from "./setup.js";
+import {
+  conditions,
+  precipitation,
+  timeLabel,
+  advanceClock,
+  climates,
+} from "./weather.js";
 import { streetView } from "./street-view.js";
 import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
@@ -15,10 +30,12 @@ import { closest } from "./routes.js";
 import { landmarkCentre } from "./landmarks.js";
 import { roadWidth } from "./terrain.js";
 import { sharedSession } from "./session.js";
-import { drive } from "./drivetrain.js";
+import { drive, shift } from "./drivetrain.js";
+import { damage } from "./damage.js";
+import { keepsLeft } from "./flow.js";
 import * as T from "three";
 import { district, nightLights } from "./stream";
-import { world, car, foot, rig, tick } from "./physics";
+import { world, car, foot, rig, tick, wear, GROUND, jump } from "./physics";
 const el = (id) => document.getElementById(id);
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(65, 1, 0.06, 1200),
@@ -44,8 +61,15 @@ if (landing) {
   car.aabbNeedsUpdate = true;
 }
 const stream = district(terrainRoot);
+const crowd = people(scene, stream);
+const shelter = interior(terrainRoot, world, away ? null : lodge, stream);
+let indoors = false;
+const gamepad = controller();
+let thirdPerson = false;
 stream(car.position);
 const { body, windows, wheels, lights } = vehicle();
+// Before the cockpit goes in, so that only the bodywork can be dented.
+const harm = damage(scene, body, wear);
 const dashboard = cockpit(body);
 scene.add(body, ...wheels);
 let keys = {},
@@ -53,39 +77,34 @@ let keys = {},
   yaw = 0,
   fog = false,
   dusk = false;
+const climate = conditions();
+const fall = precipitation(scene);
+const skyLabel = () => timeLabel(climate.minutes) + "   /   " + climate.weather;
 function atmosphere() {
-  lighting.set(dusk, fog);
+  const { minutes, weather, rate } = climate;
+  const old = dusk;
+  dusk = minutes >= 1050 || minutes < 420;
+  fog = weather === "Fog";
+  lighting.set(minutes, weather);
   post.look(dusk);
-  nightLights(terrainRoot, dusk);
-  el("status").textContent =
-    (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
+  if (old !== dusk || el("status").dataset.weather !== weather)
+    nightLights(terrainRoot, dusk, weather);
+  el("status").dataset.weather = weather;
+  el("status").textContent = skyLabel();
+  el("climate").value = weather;
+  el("clockTime").value = timeLabel(minutes);
+  el("clockRate").value = rate;
 }
+el("clockTime").onchange = (e) => {
+  if (e.target.value) climate.minutes = e.target.valueAsNumber / 60000;
+  atmosphere();
+};
+el("clockRate").onchange = (e) => (climate.rate = Number(e.target.value));
+el("climate").onchange = (e) => {
+  climate.weather = e.target.value;
+  atmosphere();
+};
 atmosphere();
-const audio = new Audio();
-let tracks = [],
-  index = 0;
-function play() {
-  audio.src = tracks[index].url;
-  audio
-    .play()
-    .then(() => (el("radio").textContent = tracks[index].name))
-    .catch(() => (el("radio").textContent = "Playback unavailable"));
-}
-el("tracks").onchange = (e) => {
-  audio.pause();
-  tracks.forEach((t) => URL.revokeObjectURL(t.url));
-  tracks = Array.from(e.target.files, (f) => ({
-    url: URL.createObjectURL(f),
-    name: f.name,
-  }));
-  index = 0;
-  if (tracks.length) play();
-  e.target.blur();
-};
-audio.onended = () => {
-  index = (index + 1) % tracks.length;
-  play();
-};
 let timer;
 const message = (text, duration = 1900) => {
   el("msg").textContent = text;
@@ -99,8 +118,17 @@ const message = (text, duration = 1900) => {
 };
 const plan = roadMap(stream);
 const audioFx = sound();
-const others = traffic(scene, stream);
-const trip = trips(stream, plan, message, audioFx.chime);
+const trafficClock = el("trafficClock");
+const others = traffic(scene, stream, {
+  clock: () => trafficClock.value === "game" ? climate.minutes / 60 : null,
+  honk: (driver) =>
+    audioFx.horn(
+      Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
+    ),
+});
+const trip = trips(stream, plan, message, audioFx.chime, payload);
+const shop = garage(renderer, scene);
+el("garageBack").addEventListener("click", () => menu.close());
 teleporter(plan, navigation);
 const photoreal = googleBuildings(
   scene,
@@ -111,11 +139,48 @@ const photoreal = googleBuildings(
   message,
 );
 if (away) document.getElementById("photos").hidden = true;
-car.addEventListener("collide", ({ body: other, contact }) => {
-  audioFx.impact(Math.abs(contact.getImpactVelocityAlongNormal()));
-  others.hit(other);
+const replay = playback({
+  scene,
+  renderer,
+  stream,
+  terrainRoot,
+  camera,
+  body,
+  wheels,
+  origin,
+  others,
+  lighting,
+  post,
+  audioFx,
+  message,
+  dashboard,
+  windows,
+  lights,
 });
-onpointerdown = () => audioFx.start();
+const struck = new WeakMap();
+car.addEventListener("collide", ({ body: other, contact }) => {
+  const speed = Math.abs(contact.getImpactVelocityAlongNormal());
+  if (speed < 1.2) return;
+  const mine = contact.bi === car;
+  // The contact normal, turned to point into our car.
+  const into = contact.ni.scale(mine ? -1 : 1);
+  // Scraping a ramp is not a crash; landing hard on it is.
+  if (other.collisionFilterGroup === GROUND && speed < 9) return;
+  const now = performance.now();
+  if (now - (struck.get(other) ?? -1000) < 300) return;
+  struck.set(other, now);
+  audioFx.impact(speed);
+  const turn = car.quaternion.inverse();
+  const severity = harm.hit(
+    new T.Vector3().copy(turn.vmult(mine ? contact.ri : contact.rj)),
+    new T.Vector3().copy(turn.vmult(into)),
+    speed,
+  );
+  replay.impact(speed, severity > 0);
+});
+onpointerdown = () => {
+  if (!menu.open && !replay.active()) audioFx.start();
+};
 const compare = streetView(scene, renderer, lighting, stream, terrainRoot, [
   body,
   ...wheels,
@@ -125,28 +190,22 @@ const menu = el("menu");
 el("pause").onclick = () => {
   keys = {};
   audioFx.quiet(true);
+  const status=photoreal.status ?? (photoreal.active?"active":"off");
+  el("surfaceReadout").textContent=stream.scenery()+" / "+(photoreal.active?"Google 3D buildings":"Generated buildings")+
+    (["error","unavailable","loading"].includes(status)?" (Google 3D "+status+")":"");
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
+el("showReplay").onclick = () => {
+  menu.close();
+  replay.open();
+};
 menu.onclose = () => {
   el("pause").blur();
-  audioFx.quiet(false);
+  if (!replay.active()) audioFx.quiet(false);
   keys = {};
 };
-function toggleAudio() {
-  if (!tracks.length) return;
-  if (audio.paused) audio.play().catch(() => message("Playback unavailable"));
-  else audio.pause();
-}
-el("play").onclick = toggleAudio;
-audio.onplay = () => {
-  el("play").hidden = false;
-  el("play").textContent = "Pause music";
-};
-audio.onpause = () => {
-  el("play").textContent = "Play music";
-};
-
+const music = radio(() => (walking ? foot.position : car.position), message);
 function mode(on) {
   if (on !== walking) {
     if (on) world.addBody(foot);
@@ -165,7 +224,10 @@ function restore(s) {
     return;
   }
   plan.state.waypoint = s.waypoint ?? null;
-  trip.end();
+  shop.restore(s.setup);
+  trip.restore(s.trip);
+  replay.clear();
+  harm.restore(s.damage);
   others.clear();
   nextFix = 0;
   pendingHeight = s;
@@ -179,12 +241,19 @@ function restore(s) {
       b[k].copy(state[k]);
     b.aabbNeedsUpdate = true;
   }
-  ({ yaw, dusk, fog } = s);
+  thirdPerson = !!s.thirdPerson;
+  indoors = false;
+  shelter?.reset(s.pavilionLights ?? true);
+  if (["0", "12", "28"].includes(s.population))
+    el("population").value = s.population;
+  trafficClock.value = s.trafficClock === "local" ? "local" : "game";
+  yaw = s.yaw;
+  Object.assign(climate, conditions(s.climate ?? s));
   Object.assign(view, s.view ?? { mode: 0, pitch: 0, range: 6.3 });
   atmosphere();
 }
 const state = (b) => ({
-  clearance: b.position.y - stream.height(b.position),
+  clearance: b.position.y - stream.surface(b.position),
   position: b.position,
   velocity: b.velocity,
   angularVelocity: b.angularVelocity,
@@ -194,15 +263,27 @@ const snapshot = () =>
   JSON.stringify({
     at: place(),
     walking,
+    thirdPerson,
+    population: el("population").value,
+    trafficClock: trafficClock.value,
+    pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
     yaw,
     dusk,
     fog,
+    climate,
+    setup,
+    trip: trip.active,
+    damage: harm.snapshot(),
     car: state(car),
     foot: state(foot),
     drive,
   });
+let nextFix = 0,
+  nextReport = 0,
+  google = false;
+let glance = 0;
 let initial = snapshot();
 const share = sharedSession(el("resume"), restore, message);
 if (sessionStorage.restore) {
@@ -215,7 +296,8 @@ if (sessionStorage.restore) {
 }
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
-  if (menu.open) return;
+  if (replay.active()) return replay.key(e);
+  if (menu.open || el("garage").open) return;
   if (e.target.id === "place") return;
   if (e.target.id === "googleKey") return;
   audioFx.start();
@@ -240,6 +322,20 @@ onkeydown = (e) => {
   if (k === " ") e.preventDefault();
   keys[k] = true;
   if (e.repeat) return;
+  if (k === " " && walking) jump();
+  if (walking && indoors && k === "1") {
+    shelter.toggle();
+    message(shelter.powered() ? "Lights on" : "Lights off");
+  }
+  if (walking && indoors && k === "2") {
+    climate.minutes = 420;
+    atmosphere();
+    message("Rested until 07:00");
+  }
+  if (k === "c" && walking) {
+    thirdPerson = !thirdPerson;
+    message(thirdPerson ? "Third person" : "First person");
+  }
   if (k === "c" && !walking) {
     view.mode = (view.mode + 1) % modes.length;
     yaw = view.pitch = 0;
@@ -260,19 +356,56 @@ onkeydown = (e) => {
       message("On foot · Drag to look");
     } else message("Stop before exiting");
   }
+  if (k === "q") {
+    keys = {};
+    replay.open();
+    return;
+  }
+  if (k === "i") {
+    el("pause").click();
+    shop.open();
+    return;
+  }
+  if (k === "o") {
+    if (walking) message("Get back in the car to deliver");
+    else trip.delivery(car, Number(el("cargo").value));
+  }
+  if ((k === "," || k === ".") && !walking) {
+    if (!shift(k === "," ? -1 : 1, car.vectorToLocalFrame(car.velocity).z))
+      message(
+        setup.gearbox === "Automatic"
+          ? "Choose Sequential in the garage"
+          : "Shift unavailable",
+      );
+  }
   if (k === "j") {
     if (walking) message("Get back in the car to start a trip");
     else trip.start(car.position);
   }
   if (k === "v") message("Sound " + (audioFx.toggle() ? "on" : "off"));
-  if (k === "b") message("Traffic " + (others.toggle() ? "on" : "off"));
+  if (k === "b") {
+    message(others.cycle());
+    nextReport = 0;
+  }
+  if (k === "u" && harm.state.total) {
+    harm.repair();
+    message("Repaired");
+  }
   if (k === "n") plan.cycle();
   if (k === "x") plan.clear();
   if (k === "h") el("hud").hidden = !el("hud").hidden;
-  if (k === "p") toggleAudio();
+  if (k === "p") music.toggle();
+  if (k === "[" || k === "]") music.skip(k === "[" ? -1 : 1);
   if (k === "g") el("gps").hidden = !el("gps").hidden;
-  if (k === "f") fog = !fog;
-  if (k === "t") dusk = !dusk;
+  if (k === "f" || k === "t" || k === "y") {
+    if (k === "f") climate.weather = fog ? "Clear" : "Fog";
+    if (k === "t") climate.minutes = dusk ? 660 : 1110;
+    if (k === "y") {
+      const list = Object.keys(climates);
+      climate.weather = list[(list.indexOf(climate.weather) + 1) % list.length];
+    }
+    atmosphere();
+  }
   if (k === "r") {
     restore(JSON.parse(initial));
     message("West College Ave");
@@ -291,11 +424,21 @@ onkeydown = (e) => {
   } catch {
     message("Save unavailable");
   }
-  atmosphere();
 };
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 onblur = () => (keys = {});
+renderer.domElement.addEventListener(
+  "wheel",
+  (event) => {
+    if (!replay.active()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    replay.zoom(event.deltaY);
+  },
+  { capture: true, passive: false },
+);
 renderer.domElement.onpointermove = (e) => {
+  if (replay.active()) return replay.look(e);
   if (e.buttons !== 1) return;
   yaw -= e.movementX * 0.005;
   const orbit = !walking && view.mode === 0;
@@ -308,8 +451,30 @@ renderer.domElement.onpointermove = (e) => {
 };
 let last = performance.now(),
   acc = 0;
-let nextFix = 0;
-let glance = 0;
+
+// What drivers have to steer around: the player's car, and the player on foot.
+function obstacles() {
+  const forward = car.quaternion.vmult({ x: 0, y: 0, z: -1 });
+  const list = [
+    {
+      x: car.position.x,
+      y: car.position.y - 0.7,
+      z: car.position.z,
+      vx: car.velocity.x,
+      vz: car.velocity.z,
+      yaw: Math.atan2(-forward.x, -forward.z),
+      solid: true,
+    },
+  ];
+  if (walking)
+    list.push({
+      x: foot.position.x,
+      y: foot.position.y - 0.36,
+      z: foot.position.z,
+      walker: true,
+    });
+  return list;
+}
 // Put the car in the nearest driving lane, facing the place that was asked for.
 function land() {
   yaw = glance = 0;
@@ -321,13 +486,17 @@ function land() {
     .flatMap((t) => t.roads)
     .filter(
       (r) =>
-        roadWidth(r[4]) >= 6 &&
-        (!keep || closest([sx, sz], [r])?.gap >= keep),
+        roadWidth(r[4]) >= 6 && (!keep || closest([sx, sz], [r])?.gap >= keep),
     );
-  const hit = closest([landing.x, landing.z], roads);
+  // Street level first: an address is not on the flyover above it.
+  const level = roads.filter((r) => !r[4]?.deck);
+  const low = closest([landing.x, landing.z], level);
+  const hit =
+    low && low.gap < 60 ? low : closest([landing.x, landing.z], roads);
   let x = landing.x,
     z = landing.z,
-    heading = 0;
+    heading = 0,
+    deck = null;
   if (hit && hit.gap < 220) {
     const [a, b, , , profile] = hit.segment;
     let dx = b[0] - a[0],
@@ -337,12 +506,17 @@ function land() {
     dz /= length;
     const facing = dx * (x - hit.position[0]) + dz * (z - hit.position[1]);
     if (!profile?.oneway && facing < 0) [dx, dz] = [-dx, -dz];
-    const lane = profile?.oneway ? 0 : roadWidth(profile) / 4;
+    const { lat, lon } = navigation(x, z, 0);
+    const lane = profile?.oneway
+      ? 0
+      : (roadWidth(profile) / 4) * (keepsLeft(lat, lon) ? -1 : 1);
     x = hit.position[0] - dz * lane;
     z = hit.position[1] + dx * lane;
     heading = Math.atan2(-dx, -dz);
+    const h = profile?.h;
+    if (h) deck = h[0] + (h[1] - h[0]) * hit.t;
   }
-  car.position.set(x, car.position.y, z);
+  car.position.set(x, deck === null ? car.position.y : deck + 0.9, z);
   car.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, heading);
   // Open with the camera on the requested place; driving recentres it.
   const toward = [landing.x - x, landing.z - z];
@@ -359,6 +533,17 @@ function land() {
   message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
 }
 function frame(t) {
+  const pad = gamepad(
+    walking,
+    !menu.open && !replay.active() && document.activeElement.id !== "place",
+  );
+  if (replay.active()) {
+    crowd.hide();
+    last = t;
+    replay.frame(t, dusk || climate.weather !== "Clear");
+    requestAnimationFrame(frame);
+    return;
+  }
   const ready =
     !menu.open &&
     stream(
@@ -400,7 +585,10 @@ function frame(t) {
       [foot, pendingHeight.foot, 0.36],
     ]) {
       if (b === foot && !walking) continue;
-      const ground = stream.height(b.position);
+      // On arrival the road's own height picks the level to stand on.
+      if (pendingHeight.arrived && b === car)
+        b.position.y = Math.max(b.position.y, stream.height(b.position) ?? 0);
+      const ground = stream.surface(b.position);
       if (Number.isFinite(ground))
         b.position.y =
           ground + (Number.isFinite(s.clearance) ? s.clearance : clearance);
@@ -410,16 +598,39 @@ function frame(t) {
     pendingHeight = null;
   }
   const elapsed = Math.min(0.12, (t - last) / 1000);
+  const minute = Math.floor(climate.minutes);
+  advanceClock(climate, elapsed);
+  if (minute !== Math.floor(climate.minutes)) atmosphere();
+  const weather = climates[climate.weather];
+  lighting.wind(elapsed, weather.wind);
+  keys.pad = pad;
+  yaw -= elapsed * (pad.lookX ?? 0) * 2;
+  view.pitch = T.MathUtils.clamp(
+    view.pitch - elapsed * (pad.lookY ?? 0) * 1.75,
+    walking ? -1.35 : -0.38,
+    1.12,
+  );
+  if (!walking && view.mode !== 0) yaw = T.MathUtils.clamp(yaw, -1.35, 1.35);
+  const crouch = !!(keys.z || pad.crouch);
+  const pedestrians = crowd.update(
+    elapsed,
+    walking ? foot.position : car.position,
+    climate.minutes / 60,
+    others.cars(),
+    {
+      x: car.position.x,
+      z: car.position.z,
+      vx: car.velocity.x,
+      vz: car.velocity.z,
+    },
+  );
   acc += elapsed;
   last = t;
   while (acc >= 1 / 90) {
     const focus = walking ? foot.position : car.position;
-    others.step(
-      1 / 90,
-      focus,
-      walking ? [car.position, foot.position] : [car.position],
-    );
-    tick(keys, walking, yaw, fog);
+    indoors = shelter?.update(1 / 90, focus, walking, !google) ?? false;
+    others.step(1 / 90, focus, obstacles().concat(pedestrians));
+    tick(keys, walking, yaw, weather.grip);
     acc -= 1 / 90;
   }
   const focus = walking ? foot.position : car.position;
@@ -429,8 +640,22 @@ function frame(t) {
     Math.floor(focus.z / 100) * 100,
   );
   terrainRoot.position.copy(origin).negate();
+  if (
+    shelter &&
+    Math.abs(focus.x - lodge.x) < 30 &&
+    Math.abs(focus.z - lodge.z) < 30
+  )
+    shelter.board(timeLabel(climate.minutes));
   others.render(origin);
+  crowd.render(
+    origin,
+    walking && thirdPerson ? foot : null,
+    yaw,
+    elapsed,
+    crouch,
+  );
   trip.update(elapsed, car.position);
+  music.update(t);
   body.position.copy(car.position).sub(origin);
   body.quaternion.copy(car.quaternion);
   wheels.forEach((m, i) => {
@@ -441,10 +666,44 @@ function frame(t) {
   });
   if (walking) {
     camera.position.copy(foot.position).sub(origin);
-    camera.position.y += 1.29;
+    camera.position.y += crouch ? 0.86 : 1.29;
     camera.rotation.set(view.pitch, yaw, 0, "YXZ");
-  } else placeCamera(body, origin, yaw);
-  lights(drive.braking, drive.gear < 0, dusk || fog);
+    if (thirdPerson) {
+      const target = camera.position.clone().add(origin);
+      const arm = new T.Vector3(0.33, 0.52, 3.65).applyQuaternion(
+        camera.quaternion,
+      );
+      const end = target.clone().add(arm);
+      const hit = new RaycastResult();
+      const distance = world.raycastClosest(
+        new Vec3().copy(target),
+        new Vec3().copy(end),
+        { collisionFilterMask: 1 | GROUND | 2 },
+        hit,
+      )
+        ? Math.max(0, hit.distance - 0.18)
+        : arm.length();
+      if (distance < 0.5) crowd.render(origin, null, yaw, 0, crouch);
+      else {
+        camera.position.add(arm.setLength(distance));
+        camera.rotateX(-0.115);
+      }
+    }
+  } else
+    placeCamera(
+      body,
+      origin,
+      yaw,
+      Math.min(1, Math.hypot(car.velocity.x, car.velocity.z) / 50),
+    );
+  fall(elapsed, climate.weather, camera, origin, away || google ? null : lodge);
+  lights(
+    drive.braking,
+    drive.gear < 0,
+    dusk || climate.weather !== "Clear",
+    harm.state.broken,
+  );
+  harm.update(elapsed, origin);
   lighting.follow(camera, walking ? camera.position : body.position);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
   const inside = !walking && view.mode === 2;
@@ -452,7 +711,13 @@ function frame(t) {
   audioFx.update({
     rpm: drive.rpm,
     speed: Math.hypot(car.velocity.x, car.velocity.z),
-    throttle: !walking && (keys.w || keys.s) && !drive.braking ? 1 : 0,
+    throttle:
+      !walking && !drive.braking
+        ? keys.w || keys.s
+          ? 1
+          : Math.abs(pad.gas ?? 0)
+        : 0,
+    rain: climate.weather === "Rain" && !indoors,
     slip: Math.max(0, Math.abs(side) - 1.2),
     walking,
   });
@@ -461,24 +726,33 @@ function frame(t) {
   if (inside) dashboard.update(speed, drive, t, renderer, scene);
   el("instruments").hidden = walking || inside;
   el("speed").textContent = speed;
-  el("gear").textContent = drive.gear < 0 ? "R" : "D" + drive.gear;
+  el("gear").textContent =
+    drive.gear < 0
+      ? "R"
+      : (setup.gearbox === "Automatic" ? "D" : "M") + drive.gear;
+  el("fuelGauge").textContent =
+    setup.fuel > 0 ? setup.fuel.toFixed(1) + " L" : "Empty · I to refill";
   el("rpm").textContent = Math.round(drive.rpm) + " rpm";
   el("braking").hidden = !drive.braking;
   el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));
   // A wider lens and a touch of blur sell the speed.
-  const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 40) / 110);
-  const lens = 62 + rush * 16;
+  const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 25) / 135);
+  const lens = 64 + rush * 28;
   if (Math.abs(lens - camera.fov) > 0.05) {
     camera.fov += (lens - camera.fov) * Math.min(1, elapsed * 3);
     camera.updateProjectionMatrix();
   }
-  el("help").style.display = walking || inside || speed > 3 ? "none" : "";
+  el("help").style.display =
+    (walking && !indoors) || inside || (!walking && speed > 3) ? "none" : "";
+  el("walkHelp").hidden = !indoors;
+  el("driveHelp").hidden = indoors;
   if (!el("hud").hidden && t >= nextFix) {
     const heading = walking
       ? yaw
       : new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
     const { lat, lon, bearing } = navigation(focus.x, focus.z, heading);
     plan.draw(focus, heading, walking ? car.position : null, bearing);
+    if (indoors) el("street").textContent = "West College Pavilion";
     el("gps").textContent =
       lat.toFixed(5) +
       ", " +
@@ -489,8 +763,21 @@ function frame(t) {
     nextFix = t + 75;
   }
   photoreal.update(t, origin, focus, dusk);
-  if (photoreal.active) Object.assign(scene.fog, { near: 400, far: 1100 });
+  if (photoreal.active && climate.weather === "Clear")
+    Object.assign(scene.fog, { near: 400, far: 1100 });
+  if (photoreal.active !== google) {
+    google = photoreal.active;
+    // Google draws its own distance, trees and posts.
+    stream.far(!google);
+    atmosphere();
+  }
+  stream.furniture(!google);
+  if (t >= nextReport) {
+    nextReport = t + 2000;
+    el("status").textContent = skyLabel() + "   /   " + others.report();
+  }
   el("stream").dataset.traffic = others.count();
+  if (!walking) replay.record(elapsed, speed, drive.braking, drive.gear < 0);
   post.render(rush);
   requestAnimationFrame(frame);
 }

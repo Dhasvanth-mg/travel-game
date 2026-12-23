@@ -22,7 +22,7 @@ export function closest(point, roads) {
 }
 // Clip to the owning tile so a distant segment never extends across unloaded land.
 export function clipRoad(road, x, z, size) {
-  const [a, b, name, level] = road;
+  const [a, b, name, level, profile] = road;
   let start = 0,
     end = 1;
   for (const [axis, min] of [
@@ -40,12 +40,21 @@ export function clipRoad(road, x, z, size) {
     end = Math.min(end, Math.max(p, q));
     if (start >= end) return null;
   }
+  // Surface heights at the two ends follow the cut.
+  const h = profile?.h;
   return [
     along(road, start),
     along(road, end),
     name,
     level ?? 0,
-    ...road.slice(4),
+    ...(h
+      ? [
+          {
+            ...profile,
+            h: [start, end].map((t) => h[0] + (h[1] - h[0]) * t),
+          },
+        ]
+      : road.slice(4)),
   ];
 }
 function crossing([a, b], [c, d]) {
@@ -76,17 +85,18 @@ export function network(roads, walking = false) {
   }
   const nodes = new Map(),
     edges = [];
-  function vertex(p, level) {
-    const key =
-      Math.round(p[0] * 10) + "," + Math.round(p[1] * 10) + "/" + level;
+  // Roads that share an end are joined, even where a bridge meets its approach.
+  // Levels only keep apart roads that merely cross in plan view.
+  function vertex(p) {
+    const key = Math.round(p[0] * 10) + "," + Math.round(p[1] * 10);
     if (!nodes.has(key)) nodes.set(key, { p, links: new Map() });
     return nodes.get(key);
   }
   for (const [i, road] of roads.entries()) {
     const parts = cuts[i].sort((a, b) => a - b);
     for (let k = 1; k < parts.length; k++) {
-      const a = vertex(along(road, parts[k - 1]), road[3]),
-        b = vertex(along(road, parts[k]), road[3]);
+      const a = vertex(along(road, parts[k - 1])),
+        b = vertex(along(road, parts[k]));
       if (a === b || a.links.has(b)) continue;
       const length = distance(a.p, b.p);
       a.links.set(b, length);

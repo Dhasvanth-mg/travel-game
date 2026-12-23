@@ -59,7 +59,9 @@ try {
   await p.keyboard.press("k");
   const restored = await p.evaluate(() => JSON.parse(localStorage.district1));
   console.log(restored.car.position);
-  assert(Math.abs(restored.car.position.z - state.car.position.z) < 12);
+  // It keeps rolling for the three frames after loading.
+  const rolled = Math.abs(restored.car.position.z - state.car.position.z);
+  assert(rolled < Math.abs(state.car.velocity.z) * 0.4 + 3, "moved " + rolled);
   assert.equal(
     await p
       .locator("#stream")

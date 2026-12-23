@@ -53,13 +53,14 @@ export function sound() {
       muffler,
       engine,
       voices,
+      shower: noise("highpass",1600,.3,master),
       road: noise("lowpass", 420, 0.7, master),
       wind: noise("bandpass", 900, 0.4, master),
       skid: noise("bandpass", 1500, 5, master),
     };
   }
 
-  function update({ rpm, speed, throttle, slip, walking }) {
+  function update({ rpm, speed, throttle, slip, walking, rain=false }) {
     if (!nodes) return;
     const now = ctx.currentTime;
     const set = (param, value, lag = 0.06) =>
@@ -71,6 +72,7 @@ export function sound() {
     set(nodes.muffler.frequency, 240 + rpm * 0.16 + throttle * 900);
     set(nodes.engine.gain, (0.1 + throttle * 0.1 + rpm / 90000) * away);
     const pace = Math.min(1, speed / 40);
+    set(nodes.shower.gain.gain,rain?(walking?.11:.048):0,.25);
     set(nodes.road.gain.gain, pace * 0.5 * away);
     set(nodes.wind.gain.gain, pace * pace * 0.35 * away);
     set(nodes.skid.gain.gain, walking ? 0 : Math.min(0.3, slip * 0.07), 0.03);
@@ -108,6 +110,24 @@ export function sound() {
     });
   }
 
+  // Another driver losing patience, quieter with distance.
+  function horn(distance = 10) {
+    if (!nodes) return;
+    const level = 0.12 / Math.max(1, distance / 10),
+      at = ctx.currentTime;
+    for (const frequency of [392, 494]) {
+      const oscillator = ctx.createOscillator(),
+        gain = ctx.createGain();
+      oscillator.type = "square";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(level, at);
+      gain.gain.setTargetAtTime(0, at + 0.4, 0.03);
+      oscillator.connect(gain).connect(nodes.master);
+      oscillator.start(at);
+      oscillator.stop(at + 0.6);
+    }
+  }
+
   function quiet(paused) {
     if (ctx) void ctx[paused ? "suspend" : "resume"]();
   }
@@ -119,5 +139,5 @@ export function sound() {
     return !muted;
   }
 
-  return { start, update, impact, chime, quiet, toggle };
+  return { start, update, impact, chime, horn, quiet, toggle };
 }

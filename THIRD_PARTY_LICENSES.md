@@ -173,3 +173,15 @@ Copyright NASA/JPL-Caltech and contributors. Apache License 2.0, https://github.
 
 ## Beaver Stadium outline and place search
 data/stadium.json is taken from OpenStreetMap ways 34402844 and 37121822 (ODbL). Place search uses OpenStreetMap Nominatim.
+
+## International imagery
+
+The game reprojects imagery to its local coordinates, adjusts contrast and colour, and overlays roads and generated structures. Some flat roofs sample the aerial imagery before the road overlay. These are visual approximations. The following services supply imagery on demand in live mode. Their imagery is not bundled with the game.
+
+* EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017). The [2016 layer](https://cloudless.eox.at/documentation/faq) uses [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game uses the s2cloudless_3857 matrix from tiles.maps.eox.at with a local cache. No later EOX layers are requested.
+* France and selected overseas departments. © IGN France, [BD ORTHO®](https://www.data.gouv.fr/datasets/bd-ortho-r), Licence Ouverte 2.0. HR.ORTHOIMAGERY.ORTHOPHOTOS via data.geopf.fr, accessed December 2026. Acquisition dates vary.
+* Japan. Created by editing [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto), seamless aerial photos, Geospatial Information Authority of Japan. [Public Data License 1.0 and terms](https://www.gsi.go.jp/ENGLISH/page_e30286.html). Some locations include Landsat 8 imagery from NASA and USGS.
+* Spain. Obra derivada de PNOA MA (consulta diciembre 2026) CC-BY 4.0 scne.es. The [IGN and CNIG service](https://www.ign.es/web/ide-area-nodo-ide-ign) serves the latest available mosaic. Individual flight years vary. [Terms](https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf).
+* Netherlands. Samenwerkingsverband Beeldmateriaal via [PDOK](https://www.pdok.nl/introductie/-/article/pdok-luchtfoto-rgb-open-%29), Actueel_orthoHR, adapted under CC BY 4.0.
+* Austria. Data source: [basemap.at](https://basemap.at/en/), bmaporthofoto30cm, adapted under CC BY 4.0.
+* Switzerland. © swisstopo, [SWISSIMAGE](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices). The [federal WMTS](https://www.geo.admin.ch/en/general-terms-of-use-fsdi/) is only used online. No SWISSIMAGE payloads are written to the game's persistent cache.

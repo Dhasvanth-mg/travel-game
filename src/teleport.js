@@ -1,4 +1,4 @@
-import { project, setOrigin, origin, HOME } from "./projection.js";
+import { project, setOrigin, origin, away } from "./projection.js";
 
 // Places far from State College get their own flat local frame.
 const REACH = 30000;
@@ -29,7 +29,7 @@ export function teleport(lat, lon) {
   ).href;
 }
 
-export const frame = () => (origin()[0] === HOME[0] ? null : origin());
+export const frame = () => (away ? origin() : null);
 
 export function teleporter(plan, navigation) {
   const el = (id) => document.getElementById(id);

@@ -1,4 +1,4 @@
-import { drawImagery } from "./imagery.js";
+import { drawImagery, renderCredits, unsubscribe } from "./imagery.js";
 import { navigation } from "./projection.js";
 
 const el = (id) => document.getElementById(id);
@@ -50,8 +50,8 @@ export function atlas(place, clear) {
     const anchor = point(x, y);
     const next = clamp(
       scale * factor,
-      Math.max(innerWidth, innerHeight) / (layer === "weld" ? 25000 : 850),
-      layer === "weld" ? Math.max(innerWidth, innerHeight) / 2500 : 24,
+      Math.max(innerWidth, innerHeight) / (layer === "weld" ? 120000 : 4000),
+      layer === "weld" ? Math.max(innerWidth, innerHeight) / 1400 : 24,
     );
     center = center.map((v, i) => anchor[i] + ((v - anchor[i]) * scale) / next);
     scale = next;
@@ -66,6 +66,7 @@ export function atlas(place, clear) {
     }
   }
   function close() {
+    unsubscribe(invalidate);
     panel.close();
     drag = null;
     transform = null;
@@ -147,9 +148,10 @@ export function atlas(place, clear) {
     ctx.resetTransform();
     ctx.fillStyle = "#273d38";
     ctx.fillRect(0, 0, w, h);
+    unsubscribe(invalidate);
     let photo = false;
     if (layer !== "streets") {
-      const { loaded, pending, total } = drawImagery(
+      const { loaded, pending, total, kinds, detail } = drawImagery(
         ctx,
         layer,
         center,
@@ -172,13 +174,15 @@ export function atlas(place, clear) {
           : loaded < total
             ? " · Partial coverage"
             : "";
-      source.textContent =
-        (layer === "weld"
-          ? "Landsat WELD · 2000 · NASA GIBS"
-          : "USDA NAIP · USGS The National Map") +
-        status +
-        " · © OpenStreetMap contributors";
+      source.dataset.providers = kinds.join(",");
+      renderCredits(source, kinds);
+      if (!kinds.length)
+        source.append(layer === "weld" ? "Satellite" : "Aerial");
+      if (layer !== "weld" && loaded > 0 && !detail)
+        source.append(" · Satellite fallback");
+      source.append(status + " · © OpenStreetMap contributors");
     } else {
+      source.dataset.providers = "";
       source.textContent = credit;
       source.dataset.state = "streets";
       source.dataset.loaded = 0;
@@ -199,7 +203,12 @@ export function atlas(place, clear) {
       }
     }
     ctx.lineJoin = ctx.lineCap = "round";
-    if (!photo) {
+    if (
+      !photo ||
+      (layer !== "weld" && /sentinel|weld/.test(source.dataset.providers))
+    ) {
+      ctx.save();
+      if (photo) ctx.globalAlpha = 0.55;
       ctx.fillStyle = "#526560";
       ctx.strokeStyle = "#172d28";
       ctx.lineWidth = 0.55;
@@ -218,6 +227,7 @@ export function atlas(place, clear) {
       ctx.lineWidth = 8;
       ctx.strokeStyle = "#96aca6";
       ctx.stroke();
+      ctx.restore();
     }
     if (target) {
       ctx.beginPath();

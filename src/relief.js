@@ -10,6 +10,7 @@ function pixel(x, z) {
 }
 const cache = new Map();
 let retry = 0;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 async function raster(i, j, online) {
   const key = i + "," + j;
   if (cache.has(key)) return cache.get(key);
@@ -19,16 +20,23 @@ async function raster(i, j, online) {
   try {
     if (!bytes) {
       if (!online || Date.now() < retry) return null;
-      const r = await fetch(
-        "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/" +
-          (((i % 8192) + 8192) % 8192) +
-          "/" +
-          j +
-          ".png",
-        { credentials: "omit", signal: AbortSignal.timeout(5000) },
-      );
-      if (!r.ok) throw Error("Elevation HTTP " + r.status);
-      bytes = await r.arrayBuffer();
+      // A missing tile would flatten the ground, so try hard before giving up.
+      for (let attempt = 0; !bytes; attempt++)
+        try {
+          const r = await fetch(
+            "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/" +
+              (((i % 8192) + 8192) % 8192) +
+              "/" +
+              j +
+              ".png",
+            { credentials: "omit", signal: AbortSignal.timeout(8000) },
+          );
+          if (!r.ok) throw Error("Elevation HTTP " + r.status);
+          bytes = await r.arrayBuffer();
+        } catch (e) {
+          if (attempt >= 2) throw e;
+          await pause(700);
+        }
     }
     const image = await createImageBitmap(
       new Blob([bytes], { type: "image/png" }),
@@ -53,7 +61,7 @@ async function raster(i, j, online) {
     if (cache.size > 12) cache.delete(cache.keys().next().value);
     return heights;
   } catch (e) {
-    retry = Date.now() + 30000;
+    retry = Date.now() + 8000;
     console.warn("Elevation unavailable", e.message);
     return null;
   }
@@ -66,12 +74,44 @@ export function blend(x, z, height) {
   );
   return elevation(x, z) + (height - elevation(x, z)) * t * t * (3 - 2 * t);
 }
+// City elevation data includes rooftops and noise, which read as random humps.
+// Cutting away anything narrower than the window (a morphological opening) and
+// blurring the result keeps real hills and valleys and drops the rest.
+export function smoother(raw) {
+  const memo = () => new Map();
+  const low = memo(),
+    opened = memo();
+  const cached = (map, i, j, make) => {
+    const key = i * 4194304 + j;
+    let value = map.get(key);
+    if (value === undefined) map.set(key, (value = make()));
+    return value;
+  };
+  const window = (i, j, read, pick) => {
+    let best = read(i, j);
+    for (let a = -2; a <= 2; a++)
+      for (let b = -2; b <= 2; b++) best = pick(best, read(i + a, j + b));
+    return best;
+  };
+  const lowest = (i, j) =>
+    cached(low, i, j, () => window(i, j, raw, Math.min));
+  const open = (i, j) =>
+    cached(opened, i, j, () => window(i, j, lowest, Math.max));
+  return (i, j) => {
+    let sum = 0;
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        sum += open(i + a, j + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
+    return sum / 16;
+  };
+}
 export async function relief(x, z, online) {
+  // Wide enough for the roads a tile needs around itself, plus the filter.
   const corners = [
-    [-120, -120],
-    [-120, 220],
-    [220, -120],
-    [220, 220],
+    [-520, -520],
+    [-520, 620],
+    [620, -520],
+    [620, 620],
   ].map(([a, b]) => pixel(x + a, z + b));
   const wrap = (u) => unwrap(u, corners[0][0], 8192 * 256);
   const us = corners.map((p) => wrap(p[0])),
@@ -95,9 +135,10 @@ export async function relief(x, z, online) {
   if ([...tiles.values()].some((v) => !v)) return null;
   function sample(i, j) {
     const tile = tiles.get(Math.floor(i / 256) + "," + Math.floor(j / 256));
-    return tile?.[(j & 255) * 256 + (i & 255)];
+    return tile?.[(j & 255) * 256 + (i & 255)] ?? NaN;
   }
-  const read = (a, b) => {
+  const smooth = smoother(sample);
+  return (a, b) => {
     const [raw, v] = pixel(a, b);
     const u = wrap(raw);
     const i = Math.floor(u),
@@ -105,20 +146,10 @@ export async function relief(x, z, online) {
       dx = u - i,
       dz = v - j;
     const h =
-      (1 - dz) * ((1 - dx) * sample(i, j) + dx * sample(i + 1, j)) +
-      dz * ((1 - dx) * sample(i, j + 1) + dx * sample(i + 1, j + 1));
+      (1 - dz) * ((1 - dx) * smooth(i, j) + dx * smooth(i + 1, j)) +
+      dz * ((1 - dx) * smooth(i, j + 1) + dx * smooth(i + 1, j + 1));
     return Number.isFinite(h) ? blend(a, b, h) : elevation(a, b);
   };
-  if (!away) return read;
-  const spread = [
-    [0, 0],
-    [35, 0],
-    [-35, 0],
-    [0, 35],
-    [0, -35],
-  ];
-  return (a, b) =>
-    spread.reduce((sum, [u, v]) => sum + read(a + u, b + v), 0) / spread.length;
 }
 
 // Preserve mounted boundaries even when the network changes mid-drive.

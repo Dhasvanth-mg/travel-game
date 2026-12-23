@@ -21,7 +21,7 @@ assert.equal(
 
 import { roadWidth } from "../src/terrain.js";
 assert(roadWidth({ kind: "service" }) < roadWidth({ kind: "primary" }));
-assert.equal(roadWidth({ kind: "primary", lanes: 2 }), 7.4);
+assert.equal(roadWidth({ kind: "primary", lanes: 2 }), 8.6);
 const directed = clipRoad([...line, { oneway: true }], 0, 0, 100);
 assert.equal(network([directed])([90, 40], [10, 40]), null);
 assert.equal(network([directed])([10, 40], [90, 40]).length, 80);
