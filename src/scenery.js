@@ -87,7 +87,7 @@ export function scenery(x, z, size, { roads, areas, blocks }, climate) {
           v + (chance(u, v, 2) - 0.5) * step * 0.8,
         ];
         if (chance(u, v) > (area.kind === "wood" ? 0.8 : 0.3)) continue;
-        if (owned(p) && covers(area, p) && free(p, 3)) plant(p, "tree");
+        if (owned(p) && covers(area, p) && !wet(p) && free(p, 3)) plant(p, "tree");
       }
   }
   return items;

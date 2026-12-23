@@ -1,3 +1,4 @@
+import { roundBend, roadPaint } from "./curves.js";
 import { roadWidth } from "./terrain.js";
 
 // Gives every road a height: level on the ground, raised over what it bridges,
@@ -73,37 +74,75 @@ function graph(roads) {
     index.add(n, x, z, x, z);
     return n;
   }
+  const original = [];
   for (const road of roads) {
     const [[x, z], [u, v], name, layer = 0, profile = {}] = road;
     // Single-lane service bridges can be the only way across a river.
     if (profile.kind === "service" && profile.tunnel) continue;
-    const length = Math.hypot(u - x, v - z);
-    const count = Math.max(1, Math.ceil(length / PIECE));
-    let a = node(x, z, profile, layer);
+    const a = node(x, z, profile, layer);
     const end = node(u, v, profile, layer);
     const pair = a.id < end.id ? a.id + "-" + end.id : end.id + "-" + a.id;
     if (a === end || seen.has(pair)) continue;
     seen.add(pair);
-    for (let k = 1; k <= count; k++) {
-      const t = k / count;
-      const b = k === count ? end : point(x + (u - x) * t, z + (v - z) * t);
+    const way = {
+      a,
+      b: end,
+      name,
+      layer: profile.bridge ? Math.max(1, layer) : layer,
+      profile,
+      length: Math.hypot(end.x - a.x, end.z - a.z),
+      width: roadWidth(profile),
+      bridge: !!profile.bridge,
+      tunnel: !!profile.tunnel,
+    };
+    original.push(way);
+    a.links.push(way);
+    end.links.push(way);
+  }
+  const mapped = nodes.length;
+  for (let i = 0; i < mapped; i++) roundBend(nodes[i], point);
+  for (const n of nodes) n.links = [];
+  for (const way of original) {
+    const start = way.a.bends?.get(way) ?? [way.a];
+    const finish = way.b.bends?.get(way) ?? [way.b];
+    function link(a, b, radius) {
       const piece = {
+        ...way,
         a,
         b,
-        name,
-        layer: profile.bridge ? Math.max(1, layer) : layer,
-        profile,
         length: Math.hypot(b.x - a.x, b.z - a.z),
-        width: roadWidth(profile),
-        bridge: !!profile.bridge,
-        tunnel: !!profile.tunnel,
+        radius,
       };
       pieces.push(piece);
       a.links.push(piece);
       b.links.push(piece);
+    }
+    for (let i = start.length - 1; i > 0; i--)
+      link(start[i], start[i - 1], way.a.radius);
+    const from = start[0],
+      end = finish[0];
+    const count = Math.ceil(Math.hypot(end.x - from.x, end.z - from.z) / PIECE);
+    let a = from;
+    for (let i = 1; i <= count; i++) {
+      const t = i / count;
+      const b =
+        i === count
+          ? end
+          : point(from.x + (end.x - from.x) * t, from.z + (end.z - from.z) * t);
+      link(a, b);
       a = b;
     }
+    for (let i = 1; i < finish.length; i++)
+      link(finish[i - 1], finish[i], way.b.radius);
   }
+  // Drop the original sharp vertices now replaced by tangent arcs.
+  let kept = 0;
+  for (const n of nodes)
+    if (n.links.length) {
+      nodes[kept] = n;
+      n.id = kept++;
+    }
+  nodes.length = kept;
   return { nodes, pieces };
 }
 const other = (piece, node) => (piece.a === node ? piece.b : piece.a);
@@ -495,6 +534,7 @@ export function elevate(roads, dem) {
     return Math.min(h, ceiling);
   }
 
+  roadPaint(pieces);
   const out = pieces.map((p) => {
     const deck = p.deck;
     return [
@@ -502,7 +542,7 @@ export function elevate(roads, dem) {
       [p.b.x, p.b.z],
       p.name,
       p.layer,
-      { ...p.profile, h: p.h, deck },
+      { ...p.profile, h: p.h, deck, paint: p.paint, radius: p.radius },
     ];
   });
   return { roads: out, terrain };

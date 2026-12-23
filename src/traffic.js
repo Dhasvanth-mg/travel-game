@@ -59,14 +59,15 @@ function model(color) {
 // Directed links between road ends, so one-way streets are respected.
 export function links(roads, side = 1) {
   const nodes = new Map();
-  const key = (p) => Math.round(p[0]) + "," + Math.round(p[1]);
+  const key = (p) => Math.round(10 * p[0]) + "," + Math.round(10 * p[1]);
   const edges = [];
   let metres = 0;
   for (const [a, b, , , profile = {}] of roads) {
     const width = roadWidth(profile);
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // Nobody cruises the parking aisles.
-    if (profile.kind === "service" || length < 0.5) continue;
+    if (profile.kind === "service" || length < 0.05 || key(a) === key(b))
+      continue;
     metres += length;
     const lanes = laneCount(profile);
     const h = profile.h ?? [0, 0];
@@ -92,6 +93,7 @@ export function links(roads, side = 1) {
         start: key(from),
         end: key(to),
         kind: profile.kind,
+        radius: profile.radius,
         side,
         offsets,
         length,
@@ -127,7 +129,11 @@ const headingOf = (body) => {
   return Math.atan2(f.x, f.z);
 };
 
-export function traffic(scene, stream, { honk = () => {}, clock = () => null } = {}) {
+export function traffic(
+  scene,
+  stream,
+  { honk = () => {}, clock = () => null } = {},
+) {
   const models = colors.map(model);
   const cars = [];
   let graph = { nodes: new Map(), edges: [], metres: 0 },
@@ -163,7 +169,7 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
 
   function onward(edge) {
     const options = (graph.nodes.get(edge.end) ?? []).filter(
-      (e) => e.end !== edge.start,
+      (e) => e.end !== edge.start && Math.abs(e.y0 - edge.y1) < 1.8,
     );
     if (!options.length) return null;
     // Mostly carry straight on.
@@ -203,9 +209,9 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
       const y = surface({ x: p.x, y: p.road, z: p.z });
       if (!Number.isFinite(y)) continue;
       car.speed = speedFor(edge.kind, level) * 0.6;
-      const modelIndex=(Math.random()*models.length)|0;
-      car.mesh=models[modelIndex].clone();
-      car.mesh.userData.modelIndex=modelIndex;
+      const modelIndex = (Math.random() * models.length) | 0;
+      car.mesh = models[modelIndex].clone();
+      car.mesh.userData.modelIndex = modelIndex;
       car.body = new C.Body({
         type: C.Body.KINEMATIC,
         material: world.defaultMaterial,
@@ -279,6 +285,11 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
         car.x - edge.from[0] - edge.dx * t,
         car.z - edge.from[1] - edge.dz * t,
       );
+      if (
+        Math.abs(edge.y0 + ((edge.y1 - edge.y0) * t) / edge.length - car.y) >
+        2.5
+      )
+        continue;
       const value = gap + 4 * (1 - edge.dx * facing[0] - edge.dz * facing[1]);
       if (value < score) [best, score] = [{ edge, t }, value];
     }
@@ -346,7 +357,8 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
       for (const leg of legs) {
         const { dx, dz, length } = leg.edge;
         // Where it is now, and where a crossing car is about to be.
-        const crossing = o.edge && Math.abs(o.edge.dx * dx + o.edge.dz * dz) < 0.7;
+        const crossing =
+          o.edge && Math.abs(o.edge.dx * dx + o.edge.dz * dz) < 0.7;
         let found = null;
         for (const soon of crossing ? [0, 0.9] : [0]) {
           const rx = o.x + (o.vx ?? 0) * soon - leg.x,
@@ -410,6 +422,14 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
   function drive(car, dt, others, focus) {
     const legs = path(car);
     let pace = speedFor(car.edge.kind, level) * car.keen;
+    // Small arc samples have mild individual heading changes. Brake for
+    // the whole radius using a comfortable lateral acceleration of 2.6 m/s².
+    for (const { edge, at } of legs)
+      if (edge.radius)
+        pace = Math.min(
+          pace,
+          Math.sqrt(Math.max(9, 2.6 * edge.radius) + 5 * Math.max(0, at)),
+        );
     // Slow for turns coming up, and for the end of the mapped road.
     for (let i = 1; i < legs.length; i++) {
       const from = legs[i - 1].edge,
@@ -496,12 +516,14 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
       car.edge = next;
     }
     const p = place(car);
-    const y = surface({ x: p.x, y: p.road + 0.4, z: p.z });
-    if (!Number.isFinite(y)) return remove(car);
     // Ease across lane offsets at road joints.
     const blend = Math.min(1, dt * 6);
     const x = car.x + (p.x - car.x) * blend,
       z = car.z + (p.z - car.z) * blend;
+    // Follow the actual wheel location on grades, not the point ahead of
+    // the car used to steer it. Otherwise cars float on uphill bends.
+    const y = surface({ x, y: p.road + 0.4, z });
+    if (!Number.isFinite(y)) return remove(car);
     const turn = Math.atan2(-car.edge.dx, -car.edge.dz) - car.yaw;
     const want = Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
     const most = (Math.abs(car.speed) < 3 ? 1.4 : 4) * dt;
@@ -581,7 +603,10 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
     for (const car of [...cars]) {
       car.age += dt;
       const far = Math.hypot(car.x - focus.x, car.z - focus.z);
-      if (far > 190 || (cars.length > wanted && car.state === "drive" && far > 130)) {
+      if (
+        far > 190 ||
+        (cars.length > wanted && car.state === "drive" && far > 130)
+      ) {
         remove(car);
         continue;
       }
@@ -654,7 +679,9 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
     if (setting === "rush") return "Rush hour";
     const label = busyness(level) + " traffic";
     if (!basedOnLocalTime) return label;
-    return label + " · Local " + String(Math.floor(hour)).padStart(2, "0") + ":00";
+    return (
+      label + " · Local " + String(Math.floor(hour)).padStart(2, "0") + ":00"
+    );
   }
 
   return {
@@ -665,6 +692,6 @@ export function traffic(scene, stream, { honk = () => {}, clock = () => null } =
     report,
     count: () => cars.length,
     cars: () => cars,
-    replica: i=>models[i].clone(),
+    replica: (i) => models[i].clone(),
   };
 }

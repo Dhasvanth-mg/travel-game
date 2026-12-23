@@ -101,19 +101,24 @@ export function laneCount(profile = {}) {
     ? Math.max(2, Math.floor((width - 1) / 3.4))
     : 2 * Math.max(1, Math.floor((width - 1) / 6));
 }
+// Regional default where vector streets have no paint tags. Match deck
+// and ground paint on both sides of a bridge.
+export function yellowCentre(lat, lon) {
+  return lon >= -170 && lon <= -34 && lat >= -56 && lat <= 73;
+}
 export function pavement(
   segments,
   left,
   top,
   crossings = [],
   resolution = 1024,
+  yellow = true,
 ) {
   const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
   ctx.scale(resolution / size, resolution / size);
   const paths = new Map(),
-    roads = [],
-    nodes = new Map();
+    roads = [];
   function within(x, z) {
     return (
       x >= left - 12 &&
@@ -139,11 +144,6 @@ export function pavement(
     const path = paths.get(width);
     path.moveTo(x - left, z - top);
     path.lineTo(u - left, v - top);
-    for (const p of road.slice(0, 2)) {
-      const k = p.join(",");
-      if (!nodes.has(k)) nodes.set(k, []);
-      nodes.get(k).push({ width, dx: (u - x) / len, dz: (v - z) / len });
-    }
   }
   ctx.lineCap = "round";
   function surface(extra, color) {
@@ -179,33 +179,37 @@ export function pavement(
   surface(0.26, "#303335");
   surface(0, "#595a5b");
   ctx.lineCap = "butt";
-  for (const [a, b, , level, profile] of roads) {
+  for (const [a, b, , , profile] of roads) {
     const width = roadWidth(profile);
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       len = Math.hypot(dx, dz);
-    function cut(p) {
-      let gap = 0;
-      for (const n of nodes.get(p.join(","))) {
-        if (Math.abs(dx * n.dz - dz * n.dx) > 0.4 * len)
-          gap = Math.max(gap, n.width / 2 + 0.85);
-      }
-      return gap;
-    }
-    const start = cut(a),
-      end = len - cut(b);
+    const {
+      distance = 0,
+      sign = 1,
+      start = 0,
+      end: gap = 0,
+      joinA = 0,
+      joinB = 0,
+    } = profile?.paint ?? {};
+    const end = len - gap;
     if (end <= start) continue;
     ctx.save();
     ctx.translate(a[0] - left, a[1] - top);
     ctx.rotate(Math.atan2(dz, dx));
     function mark(offset, color, thickness = 0.16, dashed = false) {
-      ctx.setLineDash(dashed ? [3.05, 6.1] : []);
-      ctx.lineDashOffset = start;
+      const from = start + (start === 0 ? joinA * offset : 0);
+      const to = end + (gap === 0 ? joinB * offset : 0);
+      if (to <= from) return;
+      const ratio = (to - from) / (end - start);
+      ctx.setLineDash(dashed ? [3.05 * ratio, 6.1 * ratio] : []);
+      ctx.lineDashOffset =
+        (((sign > 0 ? distance : 3.05 - distance) + start) % 9.15) * ratio;
       ctx.lineWidth = thickness;
       ctx.strokeStyle = color;
       ctx.beginPath();
-      ctx.moveTo(start, offset);
-      ctx.lineTo(end, offset);
+      ctx.moveTo(from, offset);
+      ctx.lineTo(to, offset);
       ctx.stroke();
     }
     const lanes = laneCount(profile);
@@ -217,28 +221,40 @@ export function pavement(
         mark(track, "#24232b10", 0.34);
       }
     }
+    for (const side of [-1, 1]) {
+      mark(side * (width / 2 - 0.14), "#2e2c3040", 0.28);
+      mark(side * (width / 2 + 0.13), "#f4eed927", 0.14);
+    }
     if (width >= 6) {
-      const middle = !profile?.oneway && width >= 7;
-      if (middle) {
+      const middle = !profile?.oneway && width >= 7 && lanes % 2 === 0;
+      if (middle && yellow) {
         mark(-0.14, "#dba744", 0.13);
         mark(0.14, "#dba744", 0.13);
-      }
+      } else if (middle) mark(0, "#ebe8d9", 0.145, lanes === 2);
       for (let i = 1; i < lanes; i++)
         if (!middle || i !== lanes / 2)
           mark(span * (i - lanes / 2), "#ebe8d9", 0.145, true);
       for (const sign of [-1, 1])
         mark(sign * (width / 2 - 0.32), "#d3d0c2", 0.115);
     }
-    if (end - start > 20) {
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#3b3c3c";
-      ctx.beginPath();
-      ctx.arc(start + 6.2, 0.2 * width, 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#777470";
-      ctx.lineWidth = 0.066;
-      ctx.stroke();
-      for (let t = start + 9; t < end - 1; t += 22) {
+    // Space utility covers and gratings by distance along the road.
+    // Even the longest ground pieces are shorter than the spacing.
+    if (end - start > 1 && profile?.kind !== "motorway") {
+      const station = (period, phase) =>
+        start +
+        (((((phase - distance) * sign - start) % period) + period) % period);
+      const cover = station(57, 6.2);
+      if (cover > start + 0.45 && cover < end - 0.45) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#3b3c3c";
+        ctx.beginPath();
+        ctx.arc(cover, sign * 0.2 * width, 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#777470";
+        ctx.lineWidth = 0.066;
+        ctx.stroke();
+      }
+      for (let t = station(22, 9); t < end - 1; t += 22) {
         ctx.fillStyle = "#272726";
         ctx.fillRect(t, width / 2 - 0.32, 0.72, 0.27);
         ctx.fillStyle = "#615f5c";

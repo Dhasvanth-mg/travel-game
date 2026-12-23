@@ -16,7 +16,7 @@ import { streets } from "./geography.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import data from "../data/downtown.json" with { type: "json" };
-import { ground, elevation, pavement, size, divisions } from "./terrain";
+import { ground, elevation, pavement, size, divisions, yellowCentre } from "./terrain";
 const local = ([x, z]) => [
   -(x + 214) * 0.695 - (z + 123) * 0.719,
   (x + 214) * 0.719 - (z + 123) * 0.695,
@@ -76,7 +76,9 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
-  const climate = region(...coords(x + 50, z + 50).reverse());
+  const [lon, lat] = coords(x + 50, z + 50);
+  const climate = region(lat, lon);
+  const yellow = yellowCentre(lat, lon);
   const outlines = [];
   const segments = [...(geo?.around ?? roads)];
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
@@ -377,7 +379,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     if (!far) furnish(lodge, slab);
   }
 
-  const spans = decks(near, sample, { x, z, size, add });
+  const spans = decks(near, sample, { x, z, size, add, yellow });
 
   const meshes = [];
   function pack(g, color, span) {
@@ -426,6 +428,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       z,
       away || far ? [] : crossings,
       far ? 256 : 1024,
+      yellow,
     ),
     ...groundCover(geo?.areas ?? [], x, z, size),
   };

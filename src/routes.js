@@ -85,18 +85,26 @@ export function network(roads, walking = false) {
   }
   const nodes = new Map(),
     edges = [];
-  // Roads that share an end are joined, even where a bridge meets its approach.
-  // Levels only keep apart roads that merely cross in plan view.
-  function vertex(p) {
+  // A bridge joins its ramp when the endpoints meet in height. Stacked
+  // endpoints at a tile edge must not create a turn between different decks.
+  function vertex(road, t) {
+    const p = along(road, t),
+      h = road[4]?.h;
+    const height = h ? h[0] + (h[1] - h[0]) * t : 0;
     const key = Math.round(p[0] * 10) + "," + Math.round(p[1] * 10);
-    if (!nodes.has(key)) nodes.set(key, { p, links: new Map() });
-    return nodes.get(key);
+    if (!nodes.has(key)) nodes.set(key, []);
+    const levels = nodes.get(key);
+    const match = levels.find((n) => Math.abs(n.height - height) < 1.8);
+    if (match) return match;
+    const node = { p, height, links: new Map() };
+    levels.push(node);
+    return node;
   }
   for (const [i, road] of roads.entries()) {
     const parts = cuts[i].sort((a, b) => a - b);
     for (let k = 1; k < parts.length; k++) {
-      const a = vertex(along(road, parts[k - 1])),
-        b = vertex(along(road, parts[k]));
+      const a = vertex(road, parts[k - 1]),
+        b = vertex(road, parts[k]);
       if (a === b || a.links.has(b)) continue;
       const length = distance(a.p, b.p);
       a.links.set(b, length);
