@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { coords, project, navigation, unwrap } from "../src/projection.js";
+import { frame } from "../src/teleport.js";
+import {
+  coords,
+  project,
+  navigation,
+  unwrap,
+  setOrigin,
+  HOME,
+} from "../src/projection.js";
 for (const [lon, lat] of [
   [-74, 40.71],
   [139.69, 35.68],
@@ -25,3 +33,9 @@ assert(
 );
 const [x, z] = project(-74, 40.71);
 assert(Math.hypot(x, z) > 325000 && Math.hypot(x, z) < 330000);
+
+// A destination on the same latitude may be thousands of kilometres from home.
+setOrigin(HOME[0], 20);
+assert.deepEqual(frame(), [HOME[0], 20]);
+setOrigin(...HOME);
+assert.equal(frame(), null);

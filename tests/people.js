@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { paths, people } from "../src/people.js";
 import { controls } from "../src/controller.js";
+import { gap } from "../src/passage.js";
 import { Scene } from "three";
 
 const road = [
@@ -69,3 +70,30 @@ pad.buttons[6].value = 1;
 assert(controls(pad, false).gas < 0);
 assert.deepEqual(controls(null, false), {});
 console.log("Sidewalks, crossing waits and analog controls passed");
+
+const sideRoad = [
+  [0, -24],
+  [0, 24],
+  "Cross street",
+  null,
+  { kind: "residential", width: 10 },
+];
+const parallel = [
+  [-42, 6],
+  [42, 6],
+  "Parallel",
+  null,
+  { kind: "residential", width: 6 },
+];
+const arms = paths(
+  [{ roads: [road, sideRoad, parallel], walks: [road], outlines: [] }],
+  focus,
+);
+assert.equal(arms.length, 2);
+for (const path of arms) {
+  const p = [path.x, path.z],
+    q = [path.x + path.dx * path.length, path.z + path.dz * path.length];
+  assert(path.z < 0);
+  assert(gap(p, q, ...sideRoad.slice(0, 2)) > 5);
+}
+console.log("Sidewalk paths stop short of intersecting and parallel roads");

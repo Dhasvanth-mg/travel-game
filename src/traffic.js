@@ -127,7 +127,7 @@ const headingOf = (body) => {
   return Math.atan2(f.x, f.z);
 };
 
-export function traffic(scene, stream, { honk = () => {} } = {}) {
+export function traffic(scene, stream, { honk = () => {}, clock = () => null } = {}) {
   const models = colors.map(model);
   const cars = [];
   let graph = { nodes: new Map(), edges: [], metres: 0 },
@@ -135,6 +135,7 @@ export function traffic(scene, stream, { honk = () => {} } = {}) {
     setting = localStorage.traffic === "off" ? "off" : "average",
     level = 0.5,
     hour = 12,
+    basedOnLocalTime = true,
     wanted = 8,
     refresh = 0,
     serial = 0;
@@ -568,8 +569,10 @@ export function traffic(scene, stream, { honk = () => {} } = {}) {
     if ((refresh -= dt) <= 0) {
       refresh = 4;
       const now = localTime(coords(focus.x, focus.z)[0]);
-      hour = setting === "rush" ? 17 : now.hour;
-      level = setting === "rush" ? 1 : demand(now.hour, now.day);
+      const simulated = clock();
+      basedOnLocalTime = simulated == null;
+      hour = simulated ?? now.hour;
+      level = setting === "rush" ? 1 : demand(hour, now.day);
       wanted = carsFor(level, graph.metres);
     }
     if (cars.length < wanted) spawn(focus);
@@ -578,7 +581,7 @@ export function traffic(scene, stream, { honk = () => {} } = {}) {
     for (const car of [...cars]) {
       car.age += dt;
       const far = Math.hypot(car.x - focus.x, car.z - focus.z);
-      if (far > 190) {
+      if (far > 190 || (cars.length > wanted && car.state === "drive" && far > 130)) {
         remove(car);
         continue;
       }
@@ -646,13 +649,13 @@ export function traffic(scene, stream, { honk = () => {} } = {}) {
     return names[setting];
   }
 
-  const report = () =>
-    setting === "off"
-      ? "No traffic"
-      : busyness(level) +
-        " traffic at " +
-        String(Math.floor(hour)).padStart(2, "0") +
-        ":00";
+  function report() {
+    if (setting === "off") return "No traffic";
+    if (setting === "rush") return "Rush hour";
+    const label = busyness(level) + " traffic";
+    if (!basedOnLocalTime) return label;
+    return label + " · Local " + String(Math.floor(hour)).padStart(2, "0") + ":00";
+  }
 
   return {
     step,

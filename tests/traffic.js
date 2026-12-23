@@ -119,6 +119,20 @@ cars.cycle();
 assert.equal(cars.cycle(), "Traffic off");
 assert.equal(cars.count(), 0);
 
+let simulated = 3;
+const clockTraffic = traffic(new T.Scene(), world_(cross), {clock: () => simulated});
+clockTraffic.cycle(); // off to rush
+clockTraffic.cycle(); // rush to average
+run(clockTraffic, 1);
+assert.equal(clockTraffic.report(),"Light traffic");
+simulated = 17;
+run(clockTraffic, 5);
+assert.equal(clockTraffic.report(),"Heavy traffic");
+simulated = null;
+run(clockTraffic, 5);
+assert.match(clockTraffic.report(),/Local [0-2][0-9]:00/);
+clockTraffic.clear();
+
 // Trips end on arrival and record the result.
 let waypoint = null,
   said = "",

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { roadWidth } from "./terrain.js";
-import { inside } from "./passage.js";
+import { away } from "./projection.js";
+import { inside, gap } from "./passage.js";
 import { closest } from "./routes.js";
 
 // Offset the walk from the lane centre and reject paths through footprints.
@@ -29,6 +30,58 @@ export function paths(tiles, focus) {
     );
   const results = [];
   const distance = (x, z) => Math.hypot(x - focus.x, z - focus.z);
+  // A footpath can run into a parallel carriageway or a side road.
+  // Index local road bounds so we only test the handful near each path.
+  const cells = new Map();
+  function visit(a, b, pad, callback) {
+    const loX = Math.floor((Math.min(a[0], b[0]) - pad) / 20);
+    const hiX = Math.floor((Math.max(a[0], b[0]) + pad) / 20);
+    const loZ = Math.floor((Math.min(a[1], b[1]) - pad) / 20);
+    const hiZ = Math.floor((Math.max(a[1], b[1]) + pad) / 20);
+    for (let x = loX; x <= hiX; x++)
+      for (let z = loZ; z <= hiZ; z++) callback(x + "," + z);
+  }
+  for (const [a, b, , , profile] of roads) {
+    if (
+      profile?.deck ||
+      profile?.tunnel ||
+      Math.min(a[0], b[0]) > focus.x + 175 ||
+      Math.max(a[0], b[0]) < focus.x - 175 ||
+      Math.min(a[1], b[1]) > focus.z + 175 ||
+      Math.max(a[1], b[1]) < focus.z - 175
+    )
+      continue;
+    const lane = { a, b, margin: roadWidth(profile) / 2 + 0.38 };
+    visit(a, b, lane.margin, (key) => {
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(lane);
+    });
+  }
+  function sidewalk(x, z, dx, dz, length) {
+    const at = (t) => [x + t * dx, z + t * dz];
+    const p = at(0),
+      q = at(length);
+    if (distance(...at(length / 2)) > 100) return;
+    const nearby = new Set();
+    visit(p, q, 0, (key) => {
+      for (const lane of cells.get(key) ?? []) nearby.add(lane);
+    });
+    const blocked = [...nearby].filter((r) => gap(p, q, r.a, r.b) < r.margin);
+    if (!blocked.length) return add(x, z, dx, dz, length, false);
+    // Retain the clear stretches on either side. A whole metre is excluded
+    // even when a road only clips the end of it.
+    let start = 0;
+    for (let i = 0; i < length; i++) {
+      const end = Math.min(i + 1, length);
+      const a = at(i),
+        b = at(end);
+      if (blocked.some((r) => gap(a, b, r.a, r.b) < r.margin)) {
+        if (i - start >= 7) add(...at(start), dx, dz, i - start, false);
+        start = end;
+      }
+    }
+    if (length - start >= 7) add(...at(start), dx, dz, length - start, false);
+  }
   function add(x, z, dx, dz, length, crossing) {
     const mx = x + (dx * length) / 2,
       mz = z + (dz * length) / 2;
@@ -70,19 +123,19 @@ export function paths(tiles, focus) {
       dz = (b[1] - a[1]) / length;
     for (const sign of [-1, 1]) {
       const parking =
+        !away &&
         Math.abs(a[0]) < 1 &&
         Math.abs(b[0]) < 1 &&
         a[1] > -90 &&
         a[1] < 43 &&
         dz * sign > 0;
       const offset = sign * (roadWidth(profile) / 2 + (parking ? 3.65 : 1.05));
-      add(
+      sidewalk(
         a[0] + dx * 6 - dz * offset,
         a[1] + dz * 6 + dx * offset,
         dx,
         dz,
         length - 12,
-        false,
       );
     }
   }

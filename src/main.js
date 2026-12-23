@@ -118,7 +118,9 @@ const message = (text, duration = 1900) => {
 };
 const plan = roadMap(stream);
 const audioFx = sound();
+const trafficClock = el("trafficClock");
 const others = traffic(scene, stream, {
+  clock: () => trafficClock.value === "game" ? climate.minutes / 60 : null,
   honk: (driver) =>
     audioFx.horn(
       Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
@@ -241,6 +243,7 @@ function restore(s) {
   shelter?.reset(s.pavilionLights ?? true);
   if (["0", "12", "28"].includes(s.population))
     el("population").value = s.population;
+  trafficClock.value = s.trafficClock === "local" ? "local" : "game";
   yaw = s.yaw;
   Object.assign(climate, conditions(s.climate ?? s));
   Object.assign(view, s.view ?? { mode: 0, pitch: 0, range: 6.3 });
@@ -259,6 +262,7 @@ const snapshot = () =>
     walking,
     thirdPerson,
     population: el("population").value,
+    trafficClock: trafficClock.value,
     pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
