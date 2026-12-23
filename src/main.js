@@ -504,6 +504,7 @@ function obstacles() {
       vz: car.velocity.z,
       yaw: Math.atan2(-forward.x, -forward.z),
       solid: true,
+      arrival: walking ? null : rules.arrival(),
     },
   ];
   if (walking)

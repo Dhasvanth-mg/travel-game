@@ -181,6 +181,19 @@ export function conflict(a, others, self) {
       vz = o.vz ?? 0;
     const speed = Math.hypot(vx, vz);
     if (o.walker) return distance < a.back + 3;
+    // At a multi-way stop, honour arrival order even while both cars
+    // are stationary. A stable id breaks ties within one physics tick.
+    if (
+      a.type === "stop" &&
+      o.arrival?.key === a.key &&
+      self?.arrival?.key === a.key
+    ) {
+      if (
+        o.arrival.time < self.arrival.time ||
+        (o.arrival.time === self.arrival.time && o.arrival.id < self.arrival.id)
+      )
+        return true;
+    }
     if (distance < 4.8) return true;
     if (speed < 0.6 || Math.abs(a.dx * vx + a.dz * vz) > 0.9 * speed)
       return false;
@@ -206,11 +219,15 @@ export function mustWait(driver, a, distance, seconds, dt, others) {
   if (state === "stop") {
     if (driver.stopping !== a.id) {
       driver.stopping = a.id;
+      driver.arrival = null;
       driver.still = 0;
     }
     if (driver.still < 0.9) {
       driver.still =
         distance < 3.2 && driver.speed < 0.25 ? driver.still + dt : 0;
+      if (driver.still)
+        driver.arrival ??= { key: a.key, time: seconds, id: driver.id };
+      else driver.arrival = null;
       return true;
     }
   }

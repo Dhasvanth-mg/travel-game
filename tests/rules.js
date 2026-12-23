@@ -211,3 +211,39 @@ indicatorsTest.select(2);
 assert.equal(indicatorsTest.update(0.1, 0, 0), 2);
 assert.equal(indicatorsTest.update(0.3, 0, 0), 0);
 assert.equal(indicatorsTest.side(), 2);
+
+const firstArrival = {
+  arrival: { key: stop.key, time: 4, id: 1 },
+  x: -8,
+  z: 0,
+};
+const laterArrival = { arrival: { key: stop.key, time: 5, id: 2 }, x: 0, z: 8 };
+assert(
+  conflict(stop, [firstArrival], laterArrival),
+  "earlier car has priority",
+);
+assert(
+  !conflict(stop, [laterArrival], firstArrival),
+  "first driver may proceed",
+);
+laterArrival.arrival.time = 4;
+assert(
+  conflict(stop, [firstArrival], laterArrival),
+  "simultaneous arrivals have stable priority",
+);
+
+const atStop = player(stop);
+for (let i = 0; i < 12; i++) atStop.drive(1, 0, [laterArrival]);
+const waiting = atStop.drive(1, 0, [laterArrival]);
+assert(waiting.held && !waiting.clear, "wait for a driver already stopped");
+assert.equal(atStop.rules.arrival().key, stop.key);
+assert.equal(atStop.drive(-1, 4, [laterArrival]).warning, "Failed to yield");
+assert.equal(atStop.rules.arrival(), null, "clear arrival on leaving");
+const firstAtStop = player(stop);
+for (let i = 0; i < 12; i++) firstAtStop.drive(1, 0);
+const justArrived = {
+  ...laterArrival,
+  arrival: { ...laterArrival.arrival, time: firstAtStop.rules.time() },
+};
+assert(firstAtStop.drive(1, 0, [justArrived]).clear, "earlier player may go");
+assert.equal(firstAtStop.drive(-1, 4, [justArrived]).total, 0);

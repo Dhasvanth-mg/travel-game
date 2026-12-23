@@ -252,6 +252,34 @@ export function pavement(
       const station = (period, phase) =>
         start +
         (((((phase - distance) * sign - start) % period) + period) % period);
+      // Reassure drivers of the travel direction on long one-way blocks.
+      const arrow = station(68, 22);
+      if (
+        profile?.oneway &&
+        !profile.radius &&
+        !profile.ramp &&
+        arrow > start + 1.6 &&
+        arrow < end - 1.6 &&
+        span > 2.45
+      ) {
+        ctx.fillStyle = "#e4e2cfda";
+        for (let i = 0; i < lanes; i++) {
+          const y = span * (i + 0.5 - lanes / 2);
+          ctx.beginPath();
+          for (const [u, v] of [
+            [-1.55, -0.12],
+            [0.26, -0.12],
+            [0.04, -0.5],
+            [1.5, 0],
+            [0.04, 0.5],
+            [0.26, 0.12],
+            [-1.55, 0.12],
+          ])
+            ctx.lineTo(arrow + u, y + v);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
       const cover = station(57, 6.2);
       if (cover > start + 0.45 && cover < end - 0.45) {
         ctx.setLineDash([]);

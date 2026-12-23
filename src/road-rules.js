@@ -27,6 +27,7 @@ export function roadRules(stream) {
     lat = 0,
     lon = 0,
     counts = {};
+  const player = { arrival: null };
   let previousWalk = Infinity,
     walkPenalty = 0;
   const phase = (a) => indication(a, seconds);
@@ -66,6 +67,7 @@ export function roadRules(stream) {
     }
     if (active !== car.stopping) {
       car.stopping = null;
+      car.arrival = null;
       car.still = 0;
     }
     if (active !== car.committed) car.committed = null;
@@ -142,7 +144,14 @@ export function roadRules(stream) {
     if (next) {
       const { a, d } = next;
       const current = toLine(a, p);
-      if (current >= 0 && current < 4 && speed < 1) stationary += dt;
+      if (current >= 0 && current < 4 && speed < 1) {
+        stationary += dt;
+        if (a.type === "stop")
+          player.arrival ??= { key: a.key, time: seconds, id: 0 };
+      } else if (stationary < 0.8) {
+        stationary = 0;
+        player.arrival = null;
+      }
       if (
         d >= 0 &&
         current < 0 &&
@@ -158,6 +167,7 @@ export function roadRules(stream) {
           conflict(
             a,
             others.filter((o) => !o.walker),
+            player,
           )
         )
           violation("Failed to yield");
@@ -177,12 +187,15 @@ export function roadRules(stream) {
       if (Math.abs(p.y - 0.7 - a.y) > 2.1 + 0.145 * (d + a.back)) continue;
       chosen = { a, d };
     }
-    if (next?.a.id !== chosen?.a.id) stationary = 0;
+    if (next?.a.id !== chosen?.a.id) {
+      stationary = 0;
+      player.arrival = null;
+    }
     next = chosen;
     const state = next ? phase(next.a) : "";
     const waiting =
       state === "yield" || (state === "stop" && stationary >= 0.8);
-    const clear = waiting && !conflict(next.a, others);
+    const clear = waiting && !conflict(next.a, others, player);
     return {
       limit,
       total,
@@ -221,12 +234,14 @@ export function roadRules(stream) {
     phase,
     canCross,
     controls: () => controls,
+    arrival: () => player.arrival,
     time: () => seconds,
     snapshot: () => ({ seconds, total, counts: { ...counts } }),
     restore: (s) => {
       seconds = s?.seconds ?? 0;
       total = s?.total ?? 0;
       counts = { ...s?.counts };
+      player.arrival = null;
       previousWalk = Infinity;
       walkPenalty = 0;
       next = lastPoint = limit = null;

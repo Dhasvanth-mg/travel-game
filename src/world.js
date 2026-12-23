@@ -399,14 +399,19 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   pack(ground(x, z, sample, divisions), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   for (const [color, list] of kept) pack(mergeGeometries(list), color, true);
-  const streetsHere=far?[]:shaped.roads.filter(
-    ([[a,b],[c,d]])=>Math.max(a,c)>=x-55 && Math.min(a,c)<=x+size+55 &&
-    Math.max(b,d)>=z-55 && Math.min(b,d)<=z+size+55
-  );
+  const streetsHere = far
+    ? []
+    : shaped.roads.filter(
+        ([[a, b], [c, d]]) =>
+          Math.max(a, c) >= x - 55 && Math.min(a, c) <= x + size + 55 &&
+          Math.max(b, d) >= z - 55 && Math.min(b, d) <= z + size + 55,
+      );
   const stripes = far ? [] : geo ? streetCrossings(geo.paths, streetsHere) : away ? [] : crossings;
-  const controls=controlPlan(streetsHere,away?[]:markers,stripes,lat,lon);
+  const controls = controlPlan(streetsHere, away ? [] : markers, stripes, lat, lon);
   const map = {
-    controls:controls.filter(({x:u,z:v})=>u>=x && u<x+size && v>=z && v<z+size),
+    controls: controls.filter(
+      ({ x: u, z: v }) => u >= x && u < x + size && v >= z && v < z + size,
+    ),
     walks: far
       ? []
       : segments
@@ -414,8 +419,8 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
           .map((r) => clipRoad(r, x, z, size))
           .filter(Boolean),
     crossings: stripes.filter(
-            ([u, v]) => u >= x && u < x + size && v >= z && v < z + size,
-          ),
+      ([u, v]) => u >= x && u < x + size && v >= z && v < z + size,
+    ),
     outlines,
     under,
     roads: near.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
