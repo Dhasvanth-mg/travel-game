@@ -12,7 +12,7 @@ const result = await build({
   stdin: {
     contents: `
     export {streets} from "./src/geography.js";
-    export {relief} from "./src/relief.js";
+    export {relief,matchEdges} from "./src/relief.js";
     export {setOrigin} from "./src/projection.js";
     export {elevate} from "./src/profile.js";
     export * from "./src/terrain.js";
@@ -126,6 +126,61 @@ try {
             s[0][2] === s[1][2] &&
             Math.cos(s[0][0] - s[1][0]) > -Math.cos(Math.PI / 6),
         ).length;
+        const ms = Math.round(performance.now() - start);
+        // Independently solve adjacent 100 m tiles with the same rolling
+        // neighbourhood and edge anchors used by the streaming worker.
+        let raw = 0,
+          seam = 0,
+          span = 0,
+          overlaps = 0;
+        const heights = new Map(),
+          ends = new Map();
+        for (const x of [-100, 0])
+          for (const z of [-100, 0]) {
+            const [streetsHere, demHere] = await Promise.all([
+              streets(x, z, true, 420),
+              relief(x, z, true),
+            ]);
+            const local = elevate(streetsHere.around, demHere);
+            const anchors = [];
+            for (let i = 0; i <= divisions; i++)
+              for (let j = 0; j <= divisions; j++) {
+                if (i * j !== 0 && i !== divisions && j !== divisions) continue;
+                const u = x + (i * 100) / divisions,
+                  v = z + (j * 100) / divisions;
+                const old = heights.get(u + "," + v);
+                if (old !== undefined) {
+                  raw = Math.max(raw, Math.abs(old - local.terrain(u, v)));
+                  anchors.push([u, v, old]);
+                }
+              }
+            const fixed = game.matchEdges(local.terrain, anchors);
+            const grid = ground(x, z, fixed, divisions).attributes.position;
+            for (let k = 0; k < grid.count; k++) {
+              const u = x + grid.getX(k),
+                v = z + grid.getZ(k);
+              if (u !== 0 && v !== 0) continue;
+              const key = u + "," + v;
+              const old = heights.get(key);
+              if (old !== undefined)
+                seam = Math.max(seam, Math.abs(old - grid.getY(k)));
+              heights.set(key, grid.getY(k));
+            }
+            for (const [a, b, , , p] of local.roads) {
+              const u = (a[0] + b[0]) / 2,
+                v = (a[1] + b[1]) / 2;
+              if (u < x || u >= x + 100 || v < z || v >= z + 100) continue;
+              for (const [i, position] of [a, b].entries()) {
+                const key = position.map((k) => k.toFixed(4)).join(",");
+                const old = ends.get(key);
+                if (old && old.tile !== grid && (old.deck || p.deck)) {
+                  overlaps++;
+                  span = Math.max(span, Math.abs(old.h - p.h[i]));
+                }
+                ends.set(key, { tile: grid, h: p.h[i], deck: p.deck });
+              }
+            }
+          }
         return {
           metres: Math.round(metres),
           deck: Math.round(deck),
@@ -136,7 +191,11 @@ try {
           peakDesign: +peakDesign.toFixed(3),
           kinks,
           worst,
-          ms: Math.round(performance.now() - start),
+          ms,
+          raw: +raw.toFixed(3),
+          seam,
+          span: +span.toFixed(3),
+          overlaps,
         };
       },
       [lat, lon],
@@ -146,6 +205,10 @@ try {
     assert(
       stats.peakDesign <= 0.14501 && stats.extreme < 0.01 * stats.metres,
       "road grade regression in " + city,
+    );
+    assert(
+      stats.seam < 0.001 && stats.span < 0.2,
+      "independent tiles disagree in " + city,
     );
     await page.close();
   }

@@ -118,13 +118,14 @@ export function pavement(
   const ctx = canvas.getContext("2d");
   ctx.scale(resolution / size, resolution / size);
   const paths = new Map(),
+    dirt = new Map(),
     roads = [];
-  function within(x, z) {
+  function within(x, z, pad) {
     return (
-      x >= left - 12 &&
-      x <= left + size + 12 &&
-      z >= top - 12 &&
-      z <= top + size + 12
+      x >= left - pad &&
+      x <= left + size + pad &&
+      z >= top - pad &&
+      z <= top + size + pad
     );
   }
   for (const road of segments) {
@@ -140,19 +141,22 @@ export function pavement(
     const len = Math.hypot(u - x, v - z);
     if (len < 0.02) continue;
     roads.push(road);
-    if (!paths.has(width)) paths.set(width, new Path2D());
-    const path = paths.get(width);
+    const batch = profile?.unpaved ? dirt : paths;
+    if (!batch.has(width)) batch.set(width, new Path2D());
+    const path = batch.get(width);
     path.moveTo(x - left, z - top);
     path.lineTo(u - left, v - top);
   }
   ctx.lineCap = "round";
-  function surface(extra, color) {
+  function surface(extra, color, batch = paths) {
     ctx.strokeStyle = color;
-    for (const [width, path] of paths) {
+    for (const [width, path] of batch) {
       ctx.lineWidth = width + extra;
       ctx.stroke(path);
     }
   }
+  surface(1.1, "#84735b99", dirt);
+  surface(0, "#99866a", dirt);
   surface(4, "#787870");
   surface(3.8, "#b1aca0");
   // Wider concrete frontage and curb parking observed on West College Avenue.
@@ -221,6 +225,10 @@ export function pavement(
         mark(track, "#24232b10", 0.34);
       }
     }
+    if (profile?.unpaved) {
+      ctx.restore();
+      continue;
+    }
     for (const side of [-1, 1]) {
       mark(side * (width / 2 - 0.14), "#2e2c3040", 0.28);
       mark(side * (width / 2 + 0.13), "#f4eed927", 0.14);
@@ -264,22 +272,27 @@ export function pavement(
     }
     ctx.restore();
   }
-  for (const [x, z] of crossings) {
-    if (!within(x, z)) continue;
-    const hit = closest([x, z], roads);
-    if (!hit || hit.gap > 1.2) continue;
-    const [a, b, , , profile] = hit.segment;
-    const radius = roadWidth(profile) / 2;
+  for (const point of crossings) {
+    const [x, z, dx, dz, before, after] = point;
+    if (!within(x, z, 22)) continue;
+    const hit = before ? null : closest([x, z], roads);
+    if (!before && (!hit || hit.gap > 1.2)) continue;
+    const [a, b, , , profile] = hit?.segment ?? [];
+    const start = before ?? roadWidth(profile) / 2;
+    const end = after ?? start;
+    const [u, v] = hit?.position ?? point;
     ctx.save();
-    ctx.translate(hit.position[0] - left, hit.position[1] - top);
-    ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    ctx.translate(u - left, v - top);
+    ctx.rotate(
+      before ? Math.atan2(-dx, dz) : Math.atan2(b[1] - a[1], b[0] - a[0]),
+    );
     ctx.fillStyle = "#595a5b";
-    ctx.fillRect(-1.83, -radius, 3.66, 2 * radius);
+    ctx.fillRect(-1.83, -start, 3.66, start + end);
     ctx.fillStyle = "#e6e3d6";
-    for (let i = -radius + 0.24; i < radius - 0.25; i += 0.84)
+    for (let i = -start + 0.24; i < end - 0.35; i += 0.84)
       ctx.fillRect(-1.5, i, 3, 0.4);
     for (const sign of [-1, 1])
-      ctx.fillRect(sign * 1.6, -radius, 0.12, radius * 2);
+      ctx.fillRect(sign * 1.6, -start, 0.12, start + end);
     ctx.restore();
   }
   return canvas.transferToImageBitmap();

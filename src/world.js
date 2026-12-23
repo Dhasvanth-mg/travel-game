@@ -4,6 +4,7 @@ import { setOrigin, away } from "./projection.js";
 import { landmarks } from "./landmarks.js";
 import { addBlock, addShops, facade, roof, commercial, region, farColor } from "./buildings.js";
 import { elevate } from "./profile.js";
+import { streetCrossings } from "./crossings.js";
 import { decks } from "./decks.js";
 import { scenery, groundCover } from "./scenery.js";
 import { coords } from "./projection.js";
@@ -396,6 +397,10 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   pack(ground(x, z, sample, divisions), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   for (const [color, list] of kept) pack(mergeGeometries(list), color, true);
+  const stripes=far?[]:geo ? streetCrossings(geo.paths,shaped.roads.filter(
+    ([[a,b],[c,d]])=>Math.max(a,c)>=x-55 && Math.min(a,c)<=x+size+55 &&
+    Math.max(b,d)>=z-55 && Math.min(b,d)<=z+size+55
+  )):away?[]:crossings;
   const map = {
     walks: far
       ? []
@@ -403,10 +408,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
           .filter((r) => !r[4]?.bridge && !r[4]?.tunnel)
           .map((r) => clipRoad(r, x, z, size))
           .filter(Boolean),
-    crossings:
-      away || far
-        ? []
-        : crossings.filter(
+    crossings: stripes.filter(
             ([u, v]) => u >= x && u < x + size && v >= z && v < z + size,
           ),
     outlines,
@@ -426,7 +428,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       near.filter((r) => !r[4].deck),
       x,
       z,
-      away || far ? [] : crossings,
+      stripes,
       far ? 256 : 1024,
       yellow,
     ),
