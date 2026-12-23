@@ -190,6 +190,9 @@ const menu = el("menu");
 el("pause").onclick = () => {
   keys = {};
   audioFx.quiet(true);
+  const status=photoreal.status ?? (photoreal.active?"active":"off");
+  el("surfaceReadout").textContent=stream.scenery()+" / "+(photoreal.active?"Google 3D buildings":"Generated buildings")+
+    (["error","unavailable","loading"].includes(status)?" (Google 3D "+status+")":"");
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();

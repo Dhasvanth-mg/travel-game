@@ -315,22 +315,36 @@ export function playback({
       canvas.height = source.height;
       const ctx = canvas.getContext("2d");
       ctx.drawImage(source, 0, 0);
-      const label = el("credits").textContent.replace(/\s+/g, " ").trim();
       const size = Math.max(11, Math.round(canvas.width / 100));
       ctx.font = size + "px system-ui";
+      const lines = [];
+      for (const el of document.querySelectorAll("#credits > *")) {
+        const label = el.textContent.trim();
+        if (!label) continue;
+        let row = "";
+        for (const word of label.split(/\s+/)) {
+          if (
+            row &&
+            ctx.measureText(row + " " + word).width > canvas.width - 2 * size
+          ) {
+            lines.push(row);
+            row = "";
+          }
+          row += (row ? " " : "") + word;
+        }
+        lines.push(row);
+      }
       ctx.fillStyle = "rgba(0,0,0,.72)";
+      const h = size * (1.25 * lines.length + 0.75);
       ctx.fillRect(
         0,
-        canvas.height - 2 * size,
-        ctx.measureText(label).width + size * 2,
-        2 * size,
+        canvas.height - h,
+        Math.max(...lines.map((t) => ctx.measureText(t).width)) + 2 * size,
+        h,
       );
       ctx.fillStyle = "white";
-      ctx.fillText(
-        label,
-        size,
-        canvas.height - size * 0.66,
-        canvas.width - 2 * size,
+      lines.forEach((t, i) =>
+        ctx.fillText(t, size, canvas.height - h + size * 1.25 * (i + 1)),
       );
       canvas.toBlob((file) => {
         if (!file) return;

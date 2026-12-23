@@ -1,3 +1,4 @@
+import {sources as imageSources} from "./imagery-sources.js";
 import { leaves, pavementDetail, roadSurface, surfaceWeather } from "./surfaces.js";
 import { paintGround } from "./imagery.js";
 import { facadeTexture, windowGlow } from "./facade.js";
@@ -30,8 +31,23 @@ function mount(scene, tile) {
   const map = new T.CanvasTexture(
     new OffscreenCanvas(tile.bitmap.width, tile.bitmap.height),
   );
+  const decks = tile.meshes.some(m=>m.color==="roofDeck");
+  const roof = decks ? new T.CanvasTexture(new OffscreenCanvas(256,256)) : null;
+  const photoMix={value:0};
+  if(roof){
+    roof.flipY=false;
+    roof.colorSpace=T.SRGBColorSpace;
+    roof.anisotropy=4;
+  }
   const release = paintGround(map, tile, x, z, size, (result) => {
     tile.photos = result;
+    // Grab the orthophoto before pavement paint. Low-resolution satellite
+    // pixels are too coarse to describe equipment on individual roofs.
+    if(roof && result.detail>0 && result.detail===result.total){
+      roof.image.getContext("2d").drawImage(map.image,0,0,256,256);
+      roof.needsUpdate=true;
+      photoMix.value=.8;
+    } else photoMix.value=0;
   });
   map.flipY = false;
   map.colorSpace = T.SRGBColorSpace;
@@ -101,6 +117,20 @@ function mount(scene, tile) {
                 },
       ),
     );
+    if (m.color==="roofDeck") {
+      mesh.material.onBeforeCompile=(shader)=>{
+        shader.uniforms.roofPhoto={value:roof};
+        shader.uniforms.photoMix=photoMix;
+        shader.fragmentShader = "uniform sampler2D roofPhoto; uniform float photoMix;\n" +
+          shader.fragmentShader.replace("#include <map_fragment>",`
+            #include <map_fragment>
+            vec2 margin = min(vMapUv,1.-vMapUv);
+            float feather = smoothstep(0.,.032,min(margin.x,margin.y));
+            vec3 observed=texture2D(roofPhoto,clamp(vMapUv,0.,1.)).rgb;
+            diffuseColor.rgb=mix(diffuseColor.rgb,observed,photoMix*feather);
+          `);
+      };
+    }
     if (m.color === null) pavementDetail(mesh.material, !tile.far);
     if (m.color === 0xfff1c9) {
       mesh.material.emissive.set(m.color);
@@ -133,6 +163,7 @@ function mount(scene, tile) {
       mesh.material.dispose();
     }
     map.dispose();
+    roof?.dispose();
     shine?.dispose();
     release();
     for (const body of bodies) world.removeBody(body);
@@ -291,12 +322,15 @@ export function district(scene) {
       Math.floor(player.x / size) + "," + Math.floor(player.z / size),
     );
     const source = current?.source;
-    display.dataset.imagery = current?.photos?.loaded
-      ? "aerial"
+    const photos=current?.photos;
+    display.dataset.providers=photos?.kinds.join(",") ?? "";
+    display.dataset.imagery = photos?.loaded
+      ? photos.detail ? "aerial" : "satellite"
       : current?.photos?.pending
         ? "loading"
         : "generated";
     display.dataset.relief = current?.relief ?? "loading";
+    display.dataset.coverage=photos?.total ? Math.round(100*photos.loaded/photos.total) : 0;
     const label =
       {
         map: online ? "OSM" : "OSM CACHED",
@@ -381,5 +415,11 @@ export function district(scene) {
   };
   update.maps = () => Array.from(sources.values(), (s) => s.map);
   update.revision = () => created + removed;
+  update.scenery = () => {
+    const {providers,imagery,coverage}=display.dataset;
+    const sourceNames=providers?.split(",").filter(Boolean).map(k=>imageSources[k].name).join(" + ");
+    if(!sourceNames) return imagery==="loading"?"Loading imagery":"Generated terrain";
+    return (imagery==="aerial"?"Aerial":"Satellite")+" · "+sourceNames+(coverage!=="100"?" · Partial coverage":"");
+  };
   return update;
 }

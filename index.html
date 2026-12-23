@@ -902,6 +902,12 @@
         font-size: 13px;
         font-weight: 600;
       }
+    #credits {right:auto;left:0;max-width:100vw;line-height:1.25;font-size:clamp(9px,0.78vw,11px)}
+    #credits a,#mapSource a {color:inherit;pointer-events:auto}
+    #credits a {text-decoration:none}
+    #photoCredits:not(:empty)::before {content:" · "}
+    #googleCredit {bottom:auto;top:calc(var(--pad) + 55px);left:auto;right:var(--pad);transform:none;max-width:min(400px,53vw);background:#08141dc9;padding:4px 8px;border-radius:4px}
+    #mapSource {max-width:100vw}
     #radioPanel .settings {grid-template-columns:2fr 1fr auto;align-items:end;margin:12px 0}
     #radioPanel .settings:has(#stationPresets) {grid-template-columns:1fr auto}
     #radioPanel button:disabled {opacity:.5;cursor:default}
@@ -953,10 +959,7 @@
     <div id="msg" role="status" hidden></div>
   </div>
   <div id="googleCredit" hidden></div>
-  <a id="credits" href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener"
-    >OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen ·
-    USDA/USGS · KartaView CC BY-SA</a
-  >
+  <div id="credits"><a href="THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Mapzen · KartaView CC BY-SA</a> <span id="photoCredits"></span></div>
   <dialog id="atlas" aria-label="World map">
     <canvas
       id="sheet"
@@ -1170,6 +1173,7 @@
           <a href="index.html">Offline</a>
         </div>
       </div>
+      <p id="surfaceReadout" aria-live="polite">Checking imagery and buildings...</p>
       <div class="row">
         <span id="usage">Checking storage...</span
         ><button id="clear" disabled>Clear stored maps</button>
