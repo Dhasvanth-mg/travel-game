@@ -164,6 +164,7 @@ export function drawImagery(
   worldToCanvas,
   notify,
   priority = 0,
+  detailedOnly = false,
 ) {
   const dims = { loaded: 0, pending: 0, total: 0, kinds: [], detail: 0 };
   const [lon, lat] = coords(x, z);
@@ -229,6 +230,7 @@ export function drawImagery(
       const bundled = level === 17 && PHOTO_TILES[keyFor("naip", 17, i, j)];
       for (const candidate of plan) {
         const { kind, z: zoom } = candidate;
+        if (detailedOnly && zoom < 16) continue;
         if (kind === "usgs" && bundled) continue;
         const part = tilePart(i, j, level, zoom);
         const image = tile(kind, zoom, part.x, part.y, notify, priority);
@@ -335,5 +337,45 @@ export function paintGround(texture, tile, x, z, size, report) {
     unsubscribe(refresh);
     pavement.close();
     cover?.close();
+  };
+}
+
+// Roof footprints are assigned to a block by their centre. Use their actual
+// bounds rather than clipping the photograph at the block boundary.
+export function paintRoofs(texture, x, z, size) {
+  const ctx = texture.image.getContext("2d");
+  const transform = new DOMMatrix()
+    .scale(ctx.canvas.width / size)
+    .translate(-x, -z);
+  let disposed = false,
+    queued = false;
+  function refresh() {
+    if (disposed || queued) return;
+    queued = true;
+    queueMicrotask(paint);
+  }
+  function paint() {
+    if (disposed) return;
+    queued = false;
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    const result = drawImagery(
+      ctx,
+      "naip",
+      [x + size / 2, z + size / 2],
+      transform,
+      refresh,
+      2,
+      true,
+    );
+    shown.set(texture, result.kinds);
+    showCredits();
+    texture.needsUpdate = true;
+  }
+  paint();
+  return () => {
+    disposed = true;
+    shown.delete(texture);
+    unsubscribe(refresh);
+    showCredits();
   };
 }

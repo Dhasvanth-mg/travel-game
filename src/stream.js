@@ -1,6 +1,11 @@
-import {sources as imageSources} from "./imagery-sources.js";
-import { leaves, pavementDetail, roadSurface, surfaceWeather } from "./surfaces.js";
-import { paintGround } from "./imagery.js";
+import { sources as imageSources } from "./imagery-sources.js";
+import {
+  leaves,
+  pavementDetail,
+  roadSurface,
+  surfaceWeather,
+} from "./surfaces.js";
+import { paintGround, paintRoofs } from "./imagery.js";
 import { facadeTexture, windowGlow } from "./facade.js";
 import { inventory, clearCache } from "./cache.js";
 import { frame } from "./teleport.js";
@@ -13,10 +18,10 @@ const STRUCTURE = [0x9b978d, 0xb9b5aa];
 const SOFFIT = 0x8d8a83;
 const NEAR = 2,
   FAR = 4;
-let roughness=1;
-export function nightLights(scene,on,weather){
-  roughness=weather==="Rain"?.3:on?.58:1;
-  surfaceWeather.value=weather==="Snow"?1:weather==="Rain"?-1:0;
+let roughness = 1;
+export function nightLights(scene, on, weather) {
+  roughness = weather === "Rain" ? 0.3 : on ? 0.58 : 1;
+  surfaceWeather.value = weather === "Snow" ? 1 : weather === "Rain" ? -1 : 0;
   night.value = +on;
   scene.traverse((mesh) => {
     // Evening asphalt picks up a little sheen from the sky.
@@ -31,24 +36,33 @@ function mount(scene, tile) {
   const map = new T.CanvasTexture(
     new OffscreenCanvas(tile.bitmap.width, tile.bitmap.height),
   );
-  const decks = tile.meshes.some(m=>m.color==="roofDeck");
-  const roof = decks ? new T.CanvasTexture(new OffscreenCanvas(256,256)) : null;
-  const photoMix={value:0};
-  if(roof){
-    roof.flipY=false;
-    roof.colorSpace=T.SRGBColorSpace;
-    roof.anisotropy=4;
-  }
   const release = paintGround(map, tile, x, z, size, (result) => {
     tile.photos = result;
-    // Grab the orthophoto before pavement paint. Low-resolution satellite
-    // pixels are too coarse to describe equipment on individual roofs.
-    if(roof && result.detail>0 && result.detail===result.total){
-      roof.image.getContext("2d").drawImage(map.image,0,0,256,256);
-      roof.needsUpdate=true;
-      photoMix.value=.8;
-    } else photoMix.value=0;
   });
+  let roof, releaseRoof, roofRect;
+  const decks = tile.meshes.filter((m) => m.color === "roofDeck");
+  if (decks.length) {
+    const bounds = new T.Box2(),
+      p = new T.Vector2();
+    for (const { uv } of decks)
+      for (let i = 0; i < uv.length; i += 2)
+        bounds.expandByPoint(p.set(uv[i], uv[i + 1]));
+    const centre = bounds.getCenter(new T.Vector2());
+    const extent = bounds.getSize(new T.Vector2());
+    const span = Math.min(3, Math.max(extent.x, extent.y, 0.5) + 0.08);
+    const resolution = Math.min(512, Math.ceil(span * 172));
+    roofRect = new T.Vector3(centre.x - span / 2, centre.y - span / 2, span);
+    roof = new T.CanvasTexture(new OffscreenCanvas(resolution, resolution));
+    roof.flipY = false;
+    roof.colorSpace = T.SRGBColorSpace;
+    roof.anisotropy = 4;
+    releaseRoof = paintRoofs(
+      roof,
+      x + size * roofRect.x,
+      z + size * roofRect.y,
+      size * span,
+    );
+  }
   map.flipY = false;
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 16;
@@ -85,50 +99,55 @@ function mount(scene, tile) {
             }
           : paving
             ? { map: roadSurface(m.color), roughness }
-          : m.color === "far"
-            ? { map: facadeTexture("facade5"), vertexColors: true }
-          : m.color === "leaves"
-            ? { map: leaves(), alphaTest: 0.42, side: T.DoubleSide }
-            : typeof m.color === "string"
-              ? {
-                  map: facadeTexture(m.color.split("|")[0]),
-                  // Curtain walls mirror the sky.
-                  ...(m.color.startsWith("facade4") && {
-                    roughness: 0.14,
-                    metalness: 0.72,
-                  }),
-                  color: m.color.startsWith("photo:")
-                    ? new T.Color(1.65, 1.65, 1.65)
-                    : new T.Color(m.color.split("|")[1] ?? 0xffffff),
-                  // Stadium stands are thin shells seen from both sides.
-                  side: /^(seats|turf|banner|roof)/.test(m.color)
-                    ? T.DoubleSide
-                    : T.FrontSide,
-                  ...(windowGlow(m.color.split("|")[0]) && {
-                    emissiveMap: windowGlow(m.color.split("|")[0]),
-                    emissive: 0xffffff,
-                    emissiveIntensity: night.value,
-                  }),
-                }
-              : {
-                  color: m.color,
-                  // Undersides catch only the ground's light, which reads brown.
-                  ...(m.color === SOFFIT && { emissive: 0x3d3d3a }),
-                },
+            : m.color === "far"
+              ? { map: facadeTexture("facade5"), vertexColors: true }
+              : m.color === "leaves"
+                ? { map: leaves(), alphaTest: 0.42, side: T.DoubleSide }
+                : typeof m.color === "string"
+                  ? {
+                      map: facadeTexture(m.color.split("|")[0]),
+                      // Curtain walls mirror the sky.
+                      ...(m.color.startsWith("facade4") && {
+                        roughness: 0.14,
+                        metalness: 0.72,
+                      }),
+                      color: m.color.startsWith("photo:")
+                        ? new T.Color(1.65, 1.65, 1.65)
+                        : new T.Color(m.color.split("|")[1] ?? 0xffffff),
+                      // Stadium stands are thin shells seen from both sides.
+                      side: /^(seats|turf|banner|roof)/.test(m.color)
+                        ? T.DoubleSide
+                        : T.FrontSide,
+                      ...(windowGlow(m.color.split("|")[0]) && {
+                        emissiveMap: windowGlow(m.color.split("|")[0]),
+                        emissive: 0xffffff,
+                        emissiveIntensity: night.value,
+                      }),
+                    }
+                  : {
+                      color: m.color,
+                      // Undersides catch only the ground's light, which reads brown.
+                      ...(m.color === SOFFIT && { emissive: 0x3d3d3a }),
+                    },
       ),
     );
-    if (m.color==="roofDeck") {
-      mesh.material.onBeforeCompile=(shader)=>{
-        shader.uniforms.roofPhoto={value:roof};
-        shader.uniforms.photoMix=photoMix;
-        shader.fragmentShader = "uniform sampler2D roofPhoto; uniform float photoMix;\n" +
-          shader.fragmentShader.replace("#include <map_fragment>",`
+    if (m.color === "roofDeck") {
+      mesh.material.onBeforeCompile = (shader) => {
+        shader.uniforms.roofPhoto = { value: roof };
+        shader.uniforms.roofRect = { value: roofRect };
+        shader.fragmentShader =
+          "uniform sampler2D roofPhoto; uniform vec3 roofRect;\n" +
+          shader.fragmentShader.replace(
+            "#include <map_fragment>",
+            `
             #include <map_fragment>
-            vec2 margin = min(vMapUv,1.-vMapUv);
+            vec2 uvPhoto=(vMapUv-roofRect.xy)/roofRect.z;
+            vec2 margin = min(uvPhoto,1.-uvPhoto);
             float feather = smoothstep(0.,.032,min(margin.x,margin.y));
-            vec3 observed=texture2D(roofPhoto,clamp(vMapUv,0.,1.)).rgb;
-            diffuseColor.rgb=mix(diffuseColor.rgb,observed,photoMix*feather);
-          `);
+            vec4 observed=texture2D(roofPhoto,clamp(uvPhoto,0.,1.));
+            diffuseColor.rgb=mix(diffuseColor.rgb,observed.rgb,.8*observed.a*feather);
+          `,
+          );
       };
     }
     if (m.color === null) pavementDetail(mesh.material, !tile.far);
@@ -163,6 +182,7 @@ function mount(scene, tile) {
       mesh.material.dispose();
     }
     map.dispose();
+    releaseRoof?.();
     roof?.dispose();
     shine?.dispose();
     release();
@@ -322,15 +342,19 @@ export function district(scene) {
       Math.floor(player.x / size) + "," + Math.floor(player.z / size),
     );
     const source = current?.source;
-    const photos=current?.photos;
-    display.dataset.providers=photos?.kinds.join(",") ?? "";
+    const photos = current?.photos;
+    display.dataset.providers = photos?.kinds.join(",") ?? "";
     display.dataset.imagery = photos?.loaded
-      ? photos.detail ? "aerial" : "satellite"
+      ? photos.detail
+        ? "aerial"
+        : "satellite"
       : current?.photos?.pending
         ? "loading"
         : "generated";
     display.dataset.relief = current?.relief ?? "loading";
-    display.dataset.coverage=photos?.total ? Math.round(100*photos.loaded/photos.total) : 0;
+    display.dataset.coverage = photos?.total
+      ? Math.round((100 * photos.loaded) / photos.total)
+      : 0;
     const label =
       {
         map: online ? "OSM" : "OSM CACHED",
@@ -416,10 +440,20 @@ export function district(scene) {
   update.maps = () => Array.from(sources.values(), (s) => s.map);
   update.revision = () => created + removed;
   update.scenery = () => {
-    const {providers,imagery,coverage}=display.dataset;
-    const sourceNames=providers?.split(",").filter(Boolean).map(k=>imageSources[k].name).join(" + ");
-    if(!sourceNames) return imagery==="loading"?"Loading imagery":"Generated terrain";
-    return (imagery==="aerial"?"Aerial":"Satellite")+" · "+sourceNames+(coverage!=="100"?" · Partial coverage":"");
+    const { providers, imagery, coverage } = display.dataset;
+    const sourceNames = providers
+      ?.split(",")
+      .filter(Boolean)
+      .map((k) => imageSources[k].name)
+      .join(" + ");
+    if (!sourceNames)
+      return imagery === "loading" ? "Loading imagery" : "Generated terrain";
+    return (
+      (imagery === "aerial" ? "Aerial" : "Satellite") +
+      " · " +
+      sourceNames +
+      (coverage !== "100" ? " · Partial coverage" : "")
+    );
   };
   return update;
 }

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { inside, gap } from "./passage.js";
 
 // Choose a finish and roof from what the map says about a footprint.
 function extent(pts) {
@@ -13,8 +14,7 @@ function extent(pts) {
 const seed = (pts, i) =>
   Math.abs(Math.round(pts[0][0] * 7 + pts[0][1] * 13) + i);
 
-export const commercial = (pts, height) =>
-  height >= 7 && extent(pts) >= 220;
+export const commercial = (pts, height) => height >= 7 && extent(pts) >= 220;
 
 // Without mapped colours, buildings take after the part of the world they are in.
 const regions = {
@@ -27,7 +27,7 @@ const regions = {
   europe: {
     walls: ["#ead9bb", "#e0b597", "#d8d3c6", "#f0e6d0"],
     styles: [5, 1, 5, 6],
-    roofs: ["roof|#a4543c", "roof|#8a4a3a", "roof|#6d6255"],
+    roofs: ["slate|#a4543c", "slate|#8a4a3a", "slate|#6d6255"],
     street: 0.4,
   },
   eastasia: {
@@ -42,6 +42,11 @@ const regions = {
     flat: true,
     street: 0.45,
   },
+  tropical: {
+    walls: ["#efdbbc", "#d8dfd1", "#ddd0be", "#e1e2d2"],
+    styles: [1, 3, 5, 6],
+    roofs: ["slate|#9d5947", "slate|#6f7878", "slate|#795d51"],
+  },
   other: { street: 0.6 },
 };
 export function region(lat, lon) {
@@ -50,6 +55,7 @@ export function region(lat, lon) {
   if (within(36, 71, -12, 45)) return regions.europe;
   if (within(20, 46, 100, 148)) return regions.eastasia;
   if (within(-10, 35, 63, 141)) return regions.southasia;
+  if (within(-24, 24, -180, 180)) return regions.tropical;
   return regions.other;
 }
 const towns = [
@@ -62,33 +68,116 @@ const towns = [
   "#bba98f",
 ];
 export const farColor = (pts, i, color, climate) =>
-  color ?? (climate.walls ?? towns)[seed(pts, i) % (climate.walls ?? towns).length];
+  color ??
+  (climate.walls
+    ? climate.walls[Math.floor(seed(pts, i) / 4) % climate.walls.length]
+    : towns[seed(pts, i) % towns.length]);
 
 export function facade(pts, height, i, color, climate = regions.other) {
   const n = seed(pts, i),
     area = extent(pts);
-  if (!color && climate.walls && height <= 30)
+  // Use light cladding under a mapped tint. Brick or blue glass would
+  // multiply that color twice and can make light walls appear almost black.
+  if (color)
+    return (
+      "facade" +
+      (height > 30 || area > 1200 ? 3 : 5) +
+      "|" +
+      color.toLowerCase()
+    );
+  if (climate.walls && height <= 30)
     return (
       "facade" +
       climate.styles[n % climate.styles.length] +
       "|" +
-      climate.walls[(n >> 2) % climate.walls.length]
+      climate.walls[Math.floor(n / 4) % climate.walls.length]
     );
   let style;
   if (height > 30) style = [4, 4, 3, 6][n % 4];
   else if (height <= 9 && area < 260) style = [5, 5, 0, 6, 1][n % 5];
   else if (area > 1500) style = [3, 6, 1][n % 3];
   else style = [0, 1, 2, 6][n % 4];
-  return "facade" + style + (color ? "|" + color.toLowerCase() : "");
+  return "facade" + style;
 }
 
-// Houses get pitched roofs; larger flat roofs get plant and vents.
+// Three emits bottom and top caps, followed by the walls. Share their vertex
+// buffers until the final material merge. Projecting the cap in tile space
+// also lets it use the same orthophoto as the ground without painting the walls.
+export function addBlock(prism, finish, size, add) {
+  const sides = prism.groups[1]?.start;
+  const top = sides / 2;
+  if (!top || prism.attributes.normal.getY(top) < 0.99) {
+    add(prism, finish);
+    return;
+  }
+  function slice(start, end) {
+    const part = new T.BufferGeometry();
+    for (const [name, { array, itemSize }] of Object.entries(prism.attributes))
+      part.setAttribute(
+        name,
+        new T.BufferAttribute(
+          array.subarray(start * itemSize, end * itemSize),
+          itemSize,
+        ),
+      );
+    return part;
+  }
+  const cap = slice(top, sides);
+  const { position, uv } = cap.attributes;
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(i, position.getX(i) / size, position.getZ(i) / size);
+  add(cap, "roofDeck");
+  add(slice(0, top), finish);
+  add(slice(sides, prism.attributes.position.count), finish);
+}
+
+// A complete bay at each corner keeps display windows and doors intact.
+// Vary the starting shop from wall to wall without adding new materials.
+export function shopBand(span, x, z) {
+  const band = new T.BoxGeometry(0.34, 3.5, span);
+  const { uv, normal } = band.attributes;
+  const bays = Math.max(1, Math.round(span / 4.6));
+  const first = Math.floor(Math.abs(x * 7.35 + z * 3.48)) % 6;
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(normal.getX(i)) > 0.5)
+      uv.setX(i, (first + uv.getX(i) * bays) / 6);
+    else uv.setXY(i, 0.001, 0.001);
+  }
+  return band;
+}
+
+// Keep doors at sidewalk height when opposite ends of the same wall are on
+// different grades. Flat frontages still use a single box for the entire run.
+export function addShops(p, q, floorA, floorB, { ox, oz, add }) {
+  const dx = q[0] - p[0],
+    dz = q[1] - p[1];
+  const length = Math.hypot(dx, dz);
+  const count = Math.max(
+    1,
+    Math.min(
+      6,
+      Math.ceil(Math.abs(floorA - floorB) / 0.55),
+      Math.round(length / 4.6),
+    ),
+  );
+  const angle = Math.atan2(-dx, -dz);
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const x = p[0] + dx * t,
+      z = p[1] + dz * t;
+    const y = floorA + (floorB - floorA) * t;
+    const band = shopBand(length / count, x, z);
+    add(band.rotateY(angle).translate(x - ox, y + 1.75, z - oz), "shopfront");
+  }
+}
+
+// Houses get pitched roofs. Larger flat roofs get plant and vents.
 export function roof(
   pts,
   top,
   height,
   i,
-  { add, slab, ox, oz },
+  { add, ox, oz },
   climate = regions.other,
 ) {
   const area = extent(pts),
@@ -146,17 +235,48 @@ export function roof(
     g.setAttribute("uv", new T.Float32BufferAttribute(new Float32Array(36), 2));
     g.computeVertexNormals();
     const roofs = climate.roofs ?? [
-      "roof|#8a4a3a",
-      "roof|#56606a",
-      "roof|#6d6255",
+      "slate|#8a4a3a",
+      "slate|#56606a",
+      "slate|#6d6255",
     ];
+    // Slates run along the eaves with a consistent scale on either side.
+    const { position, uv } = g.attributes;
+    for (let k = 0; k < position.count; k++) {
+      const x = position.getX(k) + ox,
+        z = position.getZ(k) + oz;
+      const u = x * cos + z * sin - u0,
+        v = -x * sin + z * cos - v0;
+      const along = k < 12 ? u : v;
+      const slope = Math.hypot(
+        position.getY(k) - top,
+        k < 12 ? Math.min(v, wide - v) : 0,
+      );
+      uv.setXY(k, along / 2.8, slope / 2.8);
+    }
     add(g, roofs[n % 3]);
   } else if (area > 350) {
-    for (let k = 0; k < Math.min(5, 1 + area / 600); k++) {
-      const u = u0 + long * (0.3 + 0.4 * ((n * (k + 3)) % 7) / 7),
-        v = v0 + wide * (0.3 + 0.4 * ((n * (k + 5)) % 11) / 11);
+    // Never suspend a fan over the concave parts of an L-shaped footprint.
+    // Leave space around the unit and reject overlapping placements.
+    const units = [];
+    const count = Math.min(5, 1 + Math.floor(area / 600));
+    for (let k = 0; k < count * 3 && units.length < count; k++) {
+      const u = u0 + long * (0.12 + (0.76 * ((n + k * 7) % 17)) / 16),
+        v = v0 + wide * (0.12 + (0.76 * ((n + k * 13) % 23)) / 22);
       const [x, , z] = world(u, v, 0);
-      slab(x + ox, top + 0.55, z + oz, 2.4, 1.1, 1.7, 0x8d9294, -angle);
+      const p = [x + ox, z + oz];
+      if (
+        !inside(...p, pts) ||
+        units.some(([a, b]) => Math.hypot(a - p[0], b - p[1]) < 3.3) ||
+        pts.some((a, j) => gap(p, p, a, pts[(j + 1) % pts.length]) < 1.68)
+      )
+        continue;
+      units.push(p);
+      const h = k % 2 ? 1.12 : 0.83;
+      const unit = new T.BoxGeometry(2.4, h, 1.7);
+      const { uv, normal } = unit.attributes;
+      for (let j = 0; j < uv.count; j++)
+        uv.setY(j, (normal.getY(j) > 0.5 ? 0.5 : 0) + uv.getY(j) * 0.5);
+      add(unit.rotateY(-angle).translate(x, top + h / 2, z), "plantUnit");
     }
   }
 }

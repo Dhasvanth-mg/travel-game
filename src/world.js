@@ -2,7 +2,7 @@ import { lodge, furnish } from "./pavilion.js";
 import { frontage } from "./frontage.js";
 import { setOrigin, away } from "./projection.js";
 import { landmarks } from "./landmarks.js";
-import { facade, roof, commercial, region, farColor } from "./buildings.js";
+import { addBlock, addShops, facade, roof, commercial, region, farColor } from "./buildings.js";
 import { elevate } from "./profile.js";
 import { decks } from "./decks.js";
 import { scenery, groundCover } from "./scenery.js";
@@ -215,8 +215,11 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     if (open) h = open.top - base;
     target = open?.bridges ? kept : batches;
     if (open?.bridges) under.push(pts);
-    for (const [y0, y1] of open?.full ?? [[base, base + h]])
-      add(prism(pts, y0, y1), finish);
+    for (const [y0, y1] of open?.full ?? [[base, base + h]]) {
+      const block = prism(pts, y0, y1);
+      if (Math.abs(y1 - base - h) < 0.001) addBlock(block, finish, size, add);
+      else add(block, finish);
+    }
     const solid = (p, q, y0, y1) =>
       box(
         (p[0] + q[0]) / 2,
@@ -264,7 +267,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
         base + h,
         height ?? 6 + (i % 5) * 3,
         i,
-        { add, slab, ox, oz },
+        { add, ox, oz },
         climate,
       );
     for (let j = 1; j < pts.length; j++) {
@@ -317,16 +320,9 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
             mz = (p[1] + q[1]) / 2;
           if (label & 1 || span < 0.8) continue;
           if (!way && commercial(pts, height ?? 7)) {
-            const band = new T.BoxGeometry(0.34, 3.5, span);
-            // Repeat the frontage along the wall rather than stretching it.
-            const uv = band.attributes.uv;
-            for (let n = 0; n < 8; n++) uv.setX(n, (uv.getX(n) * span) / 18);
-            add(
-              band
-                .rotateY(a)
-                .translate(mx - ox, Math.min(...levels) + 1.75, mz - oz),
-              "shopfront",
-            );
+            const start = levels[j - 1], slope = (levels[j] - start) / l;
+            const floor = start + slope * Math.hypot(p[0] - x, p[1] - z);
+            addShops(p, q, floor, floor + slope * span, { ox, oz, add });
           } else slab(mx, base + 1.43, mz, 0.31, 2.86, span, 0x716b61, a);
         }
       }
