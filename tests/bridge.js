@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { elevate } from "../src/profile.js";
 import { decks } from "../src/decks.js";
 import { world, car, slab, tick } from "../src/physics.js";
-import { ground, installGround } from "../src/terrain.js";
+import { ground, installGround, divisions } from "../src/terrain.js";
 
 const road = (a, b, layer = 0, extra = {}) => [
   a,
@@ -26,7 +26,7 @@ for (let x = -300; x < 300; x += 100)
       world,
       x,
       z,
-      ground(x, z, shaped.terrain).attributes.position.array,
+      ground(x, z, shaped.terrain, divisions).attributes.position.array,
     );
 const spans = decks(shaped.roads, shaped.terrain, {
   x: -300,

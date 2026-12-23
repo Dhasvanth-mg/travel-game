@@ -1,5 +1,5 @@
 import { DrivingWorld } from "../src/physics.js";
-import { ground, elevation, installGround } from "../src/terrain.js";
+import { ground, elevation, installGround, divisions } from "../src/terrain.js";
 import * as C from "cannon-es";
 import assert from "node:assert/strict";
 const world = new C.World();
@@ -95,4 +95,42 @@ const edgeMesh = ground(1200, 0, fallback);
 for (const [x, z, h] of anchors) {
   assert.equal(edgeMesh.attributes.position.getY((z / 10) * 11), h);
   assert.equal(fallback(x + 100, z), elevation(x + 100, z));
+}
+
+// The streamed 5 m grid must use the same diagonal for rendering, tile
+// boundaries and suspension rays, even on non-planar ground below sea level.
+const uneven = (x, z) =>
+  -220 + Math.sin(x / 13) + Math.cos(z / 17) + Math.sin((x + z) / 9);
+const fine = ground(0, 0, uneven, divisions);
+const adjacent = ground(100, 0, uneven, divisions);
+const stride = divisions + 1,
+  step = 100 / divisions;
+for (let j = 0; j < stride; j++) {
+  assert.equal(
+    fine.attributes.position.getY(j * stride + divisions),
+    adjacent.attributes.position.getY(j * stride),
+  );
+  assert.equal(
+    fine.attributes.normal.getX(j * stride + divisions),
+    adjacent.attributes.normal.getX(j * stride),
+  );
+}
+const testWorld = new DrivingWorld();
+installGround(testWorld, 0, 0, fine.attributes.position.array);
+for (const [a, b] of [
+  [0.1, 0.8],
+  [0.8, 0.1],
+  [0.5, 0.5],
+]) {
+  const result = new C.RaycastResult();
+  const x = 50 + a * step,
+    z = 50 + b * step;
+  testWorld.rayTest(new C.Vec3(x, -210, z), new C.Vec3(x, -235, z), result);
+  const expected =
+    (1 - Math.max(a, b)) * uneven(50, 50) +
+    Math.min(a, b) * uneven(50 + step, 50 + step) +
+    Math.abs(a - b) * uneven(50 + (a > b ? step : 0), 50 + (a > b ? 0 : step));
+  assert(
+    result.hasHit && Math.abs(result.hitPointWorld.y - expected) < 0.00005,
+  );
 }

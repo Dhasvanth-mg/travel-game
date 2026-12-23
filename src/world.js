@@ -16,7 +16,7 @@ import { streets } from "./geography.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import data from "../data/downtown.json" with { type: "json" };
-import { ground, elevation, pavement, size } from "./terrain";
+import { ground, elevation, pavement, size, divisions } from "./terrain";
 const local = ([x, z]) => [
   -(x + 214) * 0.695 - (z + 123) * 0.719,
   (x + 214) * 0.719 - (z + 123) * 0.695,
@@ -391,7 +391,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       color,
     });
   }
-  pack(ground(x, z, sample), null);
+  pack(ground(x, z, sample, divisions), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   for (const [color, list] of kept) pack(mergeGeometries(list), color, true);
   const map = {

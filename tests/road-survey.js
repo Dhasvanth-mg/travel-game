@@ -143,6 +143,10 @@ try {
     );
     console.log(city, JSON.stringify(stats));
     assert(stats.metres > 1000 && Number.isFinite(stats.peakDesign));
+    assert(
+      stats.peakDesign <= 0.14501 && stats.extreme < 0.01 * stats.metres,
+      "road grade regression in " + city,
+    );
     await page.close();
   }
 } finally {

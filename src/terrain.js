@@ -15,49 +15,59 @@ export function elevation(x, z) {
   // Past the surveyed square the ground stays level with its edge.
   return edge;
 }
+export const size = 100;
+export const divisions = 20;
 export function installGround(world, x, z, heights) {
-  const grid = Array.from({ length: 11 }, (_, i) =>
-    Array.from({ length: 11 }, (_, j) =>
+  const stride = heights ? Math.sqrt(heights.length / 3) : 11;
+  const step = size / (stride - 1);
+  const grid = Array.from({ length: stride }, (_, i) =>
+    Array.from({ length: stride }, (_, j) =>
       heights
-        ? heights[((10 - j) * 11 + i) * 3 + 1]
-        : elevation(x + i * 10, z + 100 - j * 10),
+        ? heights[((stride - 1 - j) * stride + i) * 3 + 1]
+        : elevation(x + i * step, z + size - j * step),
     ),
   );
   const body = new C.Body({
     material: world.defaultMaterial,
-    shape: new C.Heightfield(grid, { elementSize: 10 }),
-    position: new C.Vec3(x, 0, z + 100),
+    shape: new C.Heightfield(grid, { elementSize: step }),
+    position: new C.Vec3(x, 0, z + size),
   });
   body.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(body);
   return body;
 }
-export const size = 100;
-export function ground(x, z, sample = elevation) {
-  // Cannon splits each square from lower right to upper left.
-  const mesh = new T.PlaneGeometry(size, size, 10, 10)
+export function ground(x, z, sample = elevation, count = 10) {
+  const mesh = new T.PlaneGeometry(size, size, count, count)
     .rotateX(-Math.PI / 2)
     .translate(size / 2, 0, size / 2);
-  const p = mesh.attributes.position;
-  const indices = [];
-  for (let i = 0; i < p.count; i++) {
-    p.setY(i, sample(x + p.getX(i), z + p.getZ(i)));
-    if (i % 11 < 10 && i < 110)
-      indices.push(i, i + 11, i + 12, i, i + 12, i + 1);
-  }
+  const { position, normal } = mesh.attributes;
+  const indices = [],
+    stride = count + 1,
+    step = size / count;
+  // Reuse adjacent samples for central differences. Only the outer rim
+  // needs extra terrain queries, even with twice as many cells per side.
+  const padded = stride + 2,
+    heights = new Float64Array(padded * padded);
+  for (let j = 0; j < padded; j++)
+    for (let i = 0; i < padded; i++)
+      heights[j * padded + i] = sample(x + (i - 1) * step, z + (j - 1) * step);
+  const n = new T.Vector3();
+  for (let j = 0; j < stride; j++)
+    for (let i = 0; i < stride; i++) {
+      const k = j * stride + i,
+        h = (j + 1) * padded + i + 1;
+      position.setY(k, heights[h]);
+      n.set(
+        heights[h - 1] - heights[h + 1],
+        2 * step,
+        heights[h - padded] - heights[h + padded],
+      ).normalize();
+      normal.setXYZ(k, n.x, n.y, n.z);
+      // Use the same diagonal as Cannon's rotated height field.
+      if (i < count && j < count)
+        indices.push(k, k + stride, k + stride + 1, k, k + stride + 1, k + 1);
+    }
   mesh.setIndex(indices);
-  // Central differences keep lighting continuous across tile edges.
-  const n = mesh.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const u = x + p.getX(i),
-      v = z + p.getZ(i);
-    const normal = new T.Vector3(
-      sample(u - 10, v) - sample(u + 10, v),
-      20,
-      sample(u, v - 10) - sample(u, v + 10),
-    ).normalize();
-    n.setXYZ(i, ...normal);
-  }
   return mesh;
 }
 // Kerb to kerb, in metres: [two-way, one-way].

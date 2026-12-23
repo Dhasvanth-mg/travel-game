@@ -80,28 +80,36 @@ export function blend(x, z, height) {
 export function smoother(raw) {
   const memo = () => new Map();
   const low = memo(),
-    opened = memo();
+    opened = memo(),
+    high = memo(),
+    closed = memo();
   const cached = (map, i, j, make) => {
     const key = i * 4194304 + j;
     let value = map.get(key);
     if (value === undefined) map.set(key, (value = make()));
     return value;
   };
-  const window = (i, j, read, pick) => {
+  const window = (i, j, read, pick, radius = 2) => {
     let best = read(i, j);
-    for (let a = -2; a <= 2; a++)
-      for (let b = -2; b <= 2; b++) best = pick(best, read(i + a, j + b));
+    for (let a = -radius; a <= radius; a++)
+      for (let b = -radius; b <= radius; b++)
+        best = pick(best, read(i + a, j + b));
     return best;
   };
-  const lowest = (i, j) =>
-    cached(low, i, j, () => window(i, j, raw, Math.min));
+  const lowest = (i, j) => cached(low, i, j, () => window(i, j, raw, Math.min));
   const open = (i, j) =>
     cached(opened, i, j, () => window(i, j, lowest, Math.max));
+  // A narrow negative outlier (often a drainage channel or missing
+  // sample) survives opening. Close just those small pits before filtering.
+  const highest = (i, j) =>
+    cached(high, i, j, () => window(i, j, open, Math.max, 1));
+  const close = (i, j) =>
+    cached(closed, i, j, () => window(i, j, highest, Math.min, 1));
   return (i, j) => {
     let sum = 0;
     for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++)
-        sum += open(i + a, j + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
+        sum += close(i + a, j + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
     return sum / 16;
   };
 }
@@ -137,10 +145,21 @@ export async function relief(x, z, online) {
     const tile = tiles.get(Math.floor(i / 256) + "," + Math.floor(j / 256));
     return tile?.[(j & 255) * 256 + (i & 255)] ?? NaN;
   }
+  // Long streets and bridge ends can extend beyond the requested raster.
+  // Keep the full filter footprint in bounds rather than invent a zero
+  // height at the remote end and spreading it down the approach.
+  const clampPixel = (pixels) => {
+    const min = Math.floor(Math.min(...pixels) / 256) * 256 + 7;
+    const max = (Math.floor((Math.max(...pixels) + 1) / 256) + 1) * 256 - 9;
+    return (v) => Math.min(max, Math.max(min, v));
+  };
+  const east = clampPixel(us),
+    south = clampPixel(vs);
   const smooth = smoother(sample);
   return (a, b) => {
-    const [raw, v] = pixel(a, b);
-    const u = wrap(raw);
+    const [raw, row] = pixel(a, b);
+    const u = east(wrap(raw)),
+      v = south(row);
     const i = Math.floor(u),
       j = Math.floor(v),
       dx = u - i,
