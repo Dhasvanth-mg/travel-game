@@ -7,6 +7,7 @@ import { decks } from "./decks.js";
 import { scenery, groundCover } from "./scenery.js";
 import { coords } from "./projection.js";
 import { wallUV } from "./facade.js";
+import { inside, passage, subtract } from "./passage.js";
 import { plantings, details } from "./streetscape.js";
 import { clipRoad } from "./routes.js";
 import { relief, matchEdges } from "./relief.js";
@@ -62,10 +63,13 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     furniture = [];
   let solids = boxes;
   const box = (...args) => solids.push(args);
-  const batches = new Map();
+  const batches = new Map(),
+    // Drawn under Google's buildings too.
+    kept = new Map();
+  let target = batches;
   function add(g, c) {
-    if (!batches.has(c)) batches.set(c, []);
-    batches.get(c).push(g.index ? g.toNonIndexed() : g);
+    if (!target.has(c)) target.set(c, []);
+    target.get(c).push(g.index ? g.toNonIndexed() : g);
   }
   function slab(x, y, z, w, h, d, c, a = 0, solid = false) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
@@ -154,12 +158,35 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       }
     }
   }
+  // A flat shape in plan, raised between two heights.
+  const prism = (points, y0, y1) =>
+    new T.ExtrudeGeometry(
+      new T.Shape(points.map(([x, z]) => new T.Vector2(x - ox, oz - z))),
+      { depth: y1 - y0, bevelEnabled: false, UVGenerator: wallUV },
+    )
+      .rotateX(-Math.PI / 2)
+      .translate(0, y0, 0);
+  // A wall from p to q, thickened toward `n`.
+  const panel = (p, q, n, y0, y1) =>
+    prism(
+      [
+        p,
+        q,
+        [q[0] + n[0] * 0.3, q[1] + n[1] * 0.3],
+        [p[0] + n[0] * 0.3, p[1] + n[1] * 0.3],
+      ],
+      y0,
+      y1,
+    );
+  // Footprints of the buildings drawn here in place of Google's.
+  const under = [];
+
   (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height, color }) => {
     if (sites.covers(pts)) return;
     outlines.push(pts);
     const levels = pts.map(([x, z]) => sample(x, z)),
-      base = Math.min(...levels) - 1,
-      h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
+      base = Math.min(...levels) - 1;
+    let h = (height ?? 6 + (i % 5) * 3) + Math.max(...levels) - base;
     const way = geo ? null : data.ways[i];
     if (way) storefront(way, base + h);
     const shape = new T.Shape(
@@ -182,16 +209,54 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       return;
     }
     const style = facade(pts, height ?? 6 + (i % 5) * 3, i, color, climate);
-    add(
-      new T.ExtrudeGeometry(shape, {
-        depth: h,
-        bevelEnabled: false,
-        UVGenerator: wallUV,
-      })
-        .rotateX(-Math.PI / 2)
-        .translate(0, base, 0),
-      way === 431253547 ? "campus" : style,
-    );
+    const finish = way === 431253547 ? "campus" : style;
+    const open = passage(pts, shaped.roads, base, base + h);
+    if (open) h = open.top - base;
+    target = open?.bridges ? kept : batches;
+    if (open?.bridges) under.push(pts);
+    for (const [y0, y1] of open?.full ?? [[base, base + h]])
+      add(prism(pts, y0, y1), finish);
+    const solid = (p, q, y0, y1) =>
+      box(
+        (p[0] + q[0]) / 2,
+        (y0 + y1) / 2,
+        (p[1] + q[1]) / 2,
+        0.24,
+        y1 - y0,
+        Math.hypot(q[0] - p[0], q[1] - p[1]),
+        Math.atan2(p[0] - q[0], p[1] - q[1]),
+      );
+    if (open) {
+      for (const { p, q, out, y0, y1 } of open.lining) {
+        add(panel(p, q, out, y0, y1), finish);
+        solid(
+          [p[0] + out[0] * 0.15, p[1] + out[1] * 0.15],
+          [q[0] + out[0] * 0.15, q[1] + out[1] * 0.15],
+          y0,
+          y1,
+        );
+      }
+      // Concrete overhead, seen from the road.
+      for (const { p, q, r, y } of open.soffits) {
+        const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (length < 0.3) continue;
+        const nx = (-(q[1] - p[1]) / length) * r,
+          nz = ((q[0] - p[0]) / length) * r;
+        add(
+          prism(
+            [
+              [p[0] + nx, p[1] + nz],
+              [q[0] + nx, q[1] + nz],
+              [q[0] - nx, q[1] - nz],
+              [p[0] - nx, p[1] - nz],
+            ],
+            y - 0.12,
+            y,
+          ),
+          0x8d8a83,
+        );
+      }
+    }
     if (!way)
       roof(
         pts,
@@ -207,7 +272,23 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
         l = Math.hypot(u - x, v - z),
         a = Math.atan2(x - u, z - v);
       if (l < 0.05) continue;
-      box((x + u) / 2, base + h / 2, (z + v) / 2, 0.24, h, l, a);
+      // A wall a road runs through is open there, up to the headroom.
+      const runs = open
+        ? open.runs(pts[j - 1], pts[j])
+        : [{ p: pts[j - 1], q: pts[j], label: 0 }];
+      for (const { p, q, label } of runs) {
+        const spans = open ? open.solids(label) : [[base, base + h]];
+        for (const [y0, y1] of spans) solid(p, q, y0, y1);
+        if (!open) continue;
+        // Thicken toward the inside of the building.
+        let n = [(v - z) / l, (x - u) / l];
+        const mx = (p[0] + q[0]) / 2,
+          mz = (p[1] + q[1]) / 2;
+        if (!inside(mx + n[0] * 0.15, mz + n[1] * 0.15, pts))
+          n = [-n[0], -n[1]];
+        for (const [y0, y1] of subtract(spans, open.full))
+          add(panel(p, q, n, y0, y1), finish);
+      }
       if (l > 1.4) {
         slab(
           (x + u) / 2,
@@ -229,34 +310,27 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
           0x534944,
           a,
         );
-        if (l > 6 && !way && commercial(pts, height ?? 7)) {
-          const band = new T.BoxGeometry(0.34, 3.5, l);
-          // Repeat the frontage along the wall rather than stretching it.
-          const uv = band.attributes.uv;
-          for (let n = 0; n < 8; n++) uv.setX(n, (uv.getX(n) * l) / 18);
-          add(
-            band
-              .rotateY(a)
-              .translate(
-                (x + u) / 2 - ox,
-                Math.min(...levels) + 1.75,
-                (z + v) / 2 - oz,
-              ),
-            "shopfront",
-          );
-        } else if (l > 6)
-          slab(
-            (x + u) / 2,
-            base + 1.43,
-            (z + v) / 2,
-            0.31,
-            2.86,
-            l,
-            0x716b61,
-            a,
-          );
+        for (const { p, q, label } of l > 6 ? runs : []) {
+          const span = Math.hypot(q[0] - p[0], q[1] - p[1]),
+            mx = (p[0] + q[0]) / 2,
+            mz = (p[1] + q[1]) / 2;
+          if (label & 1 || span < 0.8) continue;
+          if (!way && commercial(pts, height ?? 7)) {
+            const band = new T.BoxGeometry(0.34, 3.5, span);
+            // Repeat the frontage along the wall rather than stretching it.
+            const uv = band.attributes.uv;
+            for (let n = 0; n < 8; n++) uv.setX(n, (uv.getX(n) * span) / 18);
+            add(
+              band
+                .rotateY(a)
+                .translate(mx - ox, Math.min(...levels) + 1.75, mz - oz),
+              "shopfront",
+            );
+          } else slab(mx, base + 1.43, mz, 0.31, 2.86, span, 0x716b61, a);
+        }
       }
     }
+    target = batches;
   });
   // Roadside pavilion with an open central entrance.
   function pavilion(x, z, w, d) {
@@ -301,8 +375,9 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   const spans = decks(near, sample, { x, z, size, add });
 
   const meshes = [];
-  function pack(g, color) {
+  function pack(g, color, span) {
     meshes.push({
+      span,
       position: g.attributes.position.array,
       normal: g.attributes.normal.array,
       uv: g.attributes.uv.array,
@@ -313,8 +388,11 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   }
   pack(ground(x, z, sample), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
+  for (const [color, list] of kept)
+    pack(mergeGeometries(list), color, true);
   const map = {
     outlines,
+    under,
     roads: near.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
   };
   return {

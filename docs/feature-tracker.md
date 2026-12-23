@@ -100,3 +100,16 @@ Outcome. Built: smoothed elevation with no invented hills; road height profile w
 Verified on this laptop: npm test (now with road profile, bridge drive and damage tests), views, cache, realtime, online and places pass. The long-drive restore tolerance now scales with saved speed. Road model run on live data for Pittsburgh, Shibuya, a State College interchange and Los Angeles: 99% of road at or below 9% grade, mapped crossings at least 4.6 m clear. Browser screenshots without a key: home, North Atherton, Shibuya, Pittsburgh, Los Angeles, Sharjah. With the user's key, supplied through an environment variable and never written to the repository: Google active with no sky holes at North Atherton, Shibuya, Times Square and Beaver Stadium; Sharjah stays map-built. Damage and repair checked by driving into a wall. About 33-72 fps across those runs.
 
 Limitations: live traffic feeds are not connected (average model only); signals and turn rules are ignored; parking-garage ramps and tunnels over 220 m are left out; a few short steps remain on dense stacked junctions in Shibuya and Pittsburgh; Google's mesh is melted at street level and some blobs overhang the road near the stadium; optional satellite ground for non-US places was not built; no person has driven this pass.
+
+## Westgate underpass (2026-12-23)
+Request (screenshot at 40.794120,-77.862050): driving under the Westgate bridge building on South Atherton Street hits a wall, and a dark mass of Google geometry hangs over the road.
+Scope and acceptance: a mapped road is never blocked by a building that spans it, in both map and Google views; the car drives through at speed in a test and in the browser at this spot; the overhead structure reads as a bridge rather than a blob.
+Status: built, verified as below, committed to main.
+
+Cause: the map gives the Westgate building as one solid footprint across South Atherton Street, and every footprint edge became a full-height wall; Google view hid the building but kept its walls. Google's mesh there is a solid mass that was only cut 3.5 m up. Elsewhere the same walls blocked arcades and station forecourts, ground-level building passages were dug as dips, narrow side streets were wider than the gap between facades, and some bridge rails crossed merging lanes.
+
+Built: openings with headroom, lined walls and a concrete soffit wherever a road enters a building; streets narrowed to fit between buildings (5.2 m minimum); tunnels at ground level through buildings treated as archways; rails split around joining lanes; in Google view a building a street runs through is drawn by the game and Google's mesh is removed from its footprint.
+
+Verified: a check over real map data found no solid in any non-service road at Westgate, Shibuya, Pittsburgh and Manhattan (before: walls at all four). New test passage.js builds a tile and drives the physics car under a building. In the browser, driven from a saved position under Westgate at about 110 km/h in map and Google view, undamaged. npm test, views, cache, realtime, online and places pass.
+
+Limitations: service lanes and parking garages were not checked; a building drawn in place of Google's is plainer than the real one; Google's trees and building edges beside the road are still melted.

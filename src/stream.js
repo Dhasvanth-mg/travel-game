@@ -9,6 +9,7 @@ import { box, slab, world, GROUND } from "./physics";
 const night = { value: 0 };
 // Concrete and rails under raised road stay visible under Google's buildings.
 const STRUCTURE = [0x9b978d, 0xb9b5aa];
+const SOFFIT = 0x8d8a83;
 const NEAR = 2,
   FAR = 4;
 export function nightLights(scene, on) {
@@ -90,7 +91,11 @@ function mount(scene, tile) {
                     emissiveIntensity: night.value,
                   }),
                 }
-              : { color: m.color },
+              : {
+                  color: m.color,
+                  // Undersides catch only the ground's light, which reads brown.
+                  ...(m.color === SOFFIT && { emissive: 0x3d3d3a }),
+                },
       ),
     );
     if (m.color === null) pavementDetail(mesh.material, !tile.far);
@@ -100,7 +105,7 @@ function mount(scene, tile) {
       mesh.userData.lamp = true;
     }
     mesh.userData.ground = m.color === null;
-    mesh.userData.span = paving || STRUCTURE.includes(m.color);
+    mesh.userData.span = m.span || paving || STRUCTURE.includes(m.color);
     mesh.castShadow = m.color !== null && !tile.far && !paving;
     mesh.receiveShadow = !tile.far;
     group.add(mesh);

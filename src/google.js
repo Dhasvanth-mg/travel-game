@@ -6,6 +6,8 @@ import {
 } from "3d-tiles-renderer/plugins";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { origin } from "./projection.js";
+import { closest } from "./routes.js";
+import { inside } from "./passage.js";
 import terrain from "../data/terrain.json" with { type: "json" };
 import {
   clip,
@@ -227,6 +229,17 @@ export function googleBuildings(
   function align(at, offset, focus, shown) {
     const found = new Map(),
       all = [];
+    // Google's mesh is solid under a bridged-over road, so it says nothing
+    // about the ground there.
+    const hidden = stream.maps().flatMap((m) => m.under ?? []);
+    const covered = (x, z) =>
+      hidden.some(
+        (ring) =>
+          inside(x, z, ring) ||
+          ring.some(
+            (p, i) => i && closest([x, z], [[ring[i - 1], p]])?.gap < 20,
+          ),
+      );
     for (const map of stream.maps())
       for (const [a, b, , , profile] of map.roads) {
         if (profile?.deck || profile?.tunnel || !profile?.h) continue;
@@ -235,7 +248,8 @@ export function googleBuildings(
           const t = s / length;
           const x = a[0] + (b[0] - a[0]) * t,
             z = a[1] + (b[1] - a[1]) * t;
-          if (Math.hypot(x - focus.x, z - focus.z) > 150) continue;
+          if (Math.hypot(x - focus.x, z - focus.z) > 150 || covered(x, z))
+            continue;
           const y = at(x - offset.x, z - offset.z);
           if (y === undefined) continue;
           const need =
@@ -376,6 +390,7 @@ export function googleBuildings(
           x,
           z,
           stream.height(focus) || 0,
+          stream.maps().flatMap((m) => m.under ?? []),
         );
       }
       clip.uCorner.value.set(corner[0] - offset.x, corner[1] - offset.z);

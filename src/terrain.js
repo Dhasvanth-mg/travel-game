@@ -74,6 +74,8 @@ const nominalWidth = {
   motorway: [16, 12.5],
 };
 export function roadWidth(profile = {}) {
+  // Measured: the gap between the buildings either side.
+  if (profile.width) return profile.width;
   if (profile.lanes)
     return Math.min(19, Math.max(5, profile.lanes * 3.5 + 1.6));
   const [both, one] = nominalWidth[profile.kind] ?? [9, 7];

@@ -38,7 +38,7 @@ export function setShift(values) {
   clip.uShift.value.needsUpdate = true;
 }
 
-export function paintStreets(roads, x, z, base) {
+export function paintStreets(roads, x, z, base, under = []) {
   if (!mask) {
     const make = () => {
       const canvas = new OffscreenCanvas(SIZE, SIZE);
@@ -72,12 +72,24 @@ export function paintStreets(roads, x, z, base) {
     ctx.lineTo(b[0] - left, b[1] - top);
     ctx.stroke();
   };
-  // Red is what gets cut from Google. Green is where the game's ground stays
-  // level with the road; elsewhere it sits just under Google's.
+  // Red is what gets cut from Google near the ground, blue what gets cut at any
+  // height: the footprints of buildings the game draws itself. Green is where
+  // the game's ground stays level; elsewhere it sits just under Google's.
   mask.ctx.globalCompositeOperation = "lighter";
   for (const [a, b, , , profile] of roads) {
     stroke(mask.ctx, a, b, roadWidth(profile) + 1.8, "#f00");
     stroke(mask.ctx, a, b, roadWidth(profile) + 15, "#0f0");
+  }
+  // Widened a little, as Google's walls seldom stand exactly on the map's.
+  mask.ctx.fillStyle = mask.ctx.strokeStyle = "#0ff";
+  mask.ctx.lineWidth = 8;
+  mask.ctx.lineJoin = "round";
+  for (const ring of under) {
+    mask.ctx.beginPath();
+    for (const [u, v] of ring) mask.ctx.lineTo(u - left, v - top);
+    mask.ctx.closePath();
+    mask.ctx.fill();
+    mask.ctx.stroke();
   }
   const shade = (h) => {
     const v = Math.round(
@@ -111,10 +123,10 @@ export function paintStreets(roads, x, z, base) {
 const common = `uniform sampler2D uRoad,uHeight,uShift;
 uniform vec2 uCorner,uShiftCorner;
 uniform float uBase,uHybrid;
-vec2 roadAt(vec2 xz){
+vec3 roadAt(vec2 xz){
   vec2 st=(xz-uCorner)/${SPAN}.;
   bool inside=all(greaterThan(st,vec2(0.)))&&all(lessThan(st,vec2(1.)));
-  return inside?texture2D(uRoad,st).rg:vec2(0.);
+  return inside?texture2D(uRoad,st).rgb:vec3(0.);
 }
 `;
 
@@ -141,9 +153,13 @@ gl_Position=projectionMatrix*mvPosition;`,
     shader.fragmentShader.replace(
       "#include <clipping_planes_fragment>",
       `#include <clipping_planes_fragment>
-if(uHybrid>.5&&roadAt(vStreet.xz).r>.5){
-  float road=texture2D(uHeight,(vStreet.xz-uCorner)/${SPAN}.).r*${RANGE}.-${RANGE / 2}.;
-  if(vStreet.y<uBase+road+3.5) discard;
+if(uHybrid>.5){
+  vec3 street=roadAt(vStreet.xz);
+  if(street.b>.5) discard;
+  if(street.r>.5){
+    float road=texture2D(uHeight,(vStreet.xz-uCorner)/${SPAN}.).r*${RANGE}.-${RANGE / 2}.;
+    if(vStreet.y<uBase+road+3.5) discard;
+  }
 }`,
     );
 }

@@ -1,5 +1,7 @@
 import { coords, project, unwrap } from "./projection.js";
 import { cached, remember } from "./cache.js";
+import { inside, gap } from "./passage.js";
+import { roadWidth } from "./terrain.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 const count = 2 ** 14;
@@ -146,6 +148,17 @@ async function read(i, j, online) {
       });
     }
   });
+  // A tunnel at ground level through a building is an archway, not a dip.
+  for (const [a, b, , layer, profile] of roads)
+    if (
+      profile.tunnel &&
+      layer >= 0 &&
+      blocks.some(({ pts }) =>
+        inside((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pts),
+      )
+    )
+      profile.tunnel = false;
+  fit(roads, blocks);
   const area = (feature, kind) => {
     if (!kind || feature.type !== 3) return;
     const rings = feature
@@ -175,6 +188,50 @@ async function read(i, j, online) {
   cache.set(key, result);
   if (cache.size > 16) cache.delete(cache.keys().next().value);
   return result;
+}
+// Where buildings stand closer together than a road is usually wide, narrow it
+// to fit. Buildings the road runs into are archways, and are left out.
+export function fit(roads, blocks) {
+  const cell = 25,
+    walls = new Map();
+  const visit = (a, b, reach, see) => {
+    const span = (axis) => [
+      Math.floor((Math.min(a[axis], b[axis]) - reach) / cell),
+      Math.floor((Math.max(a[axis], b[axis]) + reach) / cell),
+    ];
+    const [u0, u1] = span(0),
+      [v0, v1] = span(1);
+    for (let u = u0; u <= u1; u++)
+      for (let v = v0; v <= v1; v++) see(u + "," + v);
+  };
+  for (const block of blocks)
+    for (let k = 1; k < block.pts.length; k++) {
+      const wall = [block.pts[k - 1], block.pts[k], block];
+      visit(wall[0], wall[1], 0, (key) => {
+        if (!walls.has(key)) walls.set(key, []);
+        walls.get(key).push(wall);
+      });
+    }
+  for (const [a, b, , , profile] of roads) {
+    if (profile.bridge || profile.tunnel || profile.ramp) continue;
+    const width = roadWidth(profile),
+      near = new Map();
+    visit(a, b, width / 2, (key) => {
+      for (const [c, d, block] of walls.get(key) ?? [])
+        near.set(block, Math.min(near.get(block) ?? Infinity, gap(a, b, c, d)));
+    });
+    let room = width / 2;
+    for (const [block, distance] of near)
+      if (
+        distance > 0 &&
+        distance < room &&
+        !inside((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, block.pts)
+      )
+        room = distance;
+    // Never so narrow that two cars cannot pass.
+    if (room < width / 2)
+      profile.width = Math.min(width, Math.max(5.2, room * 2 - 0.2));
+  }
 }
 // Liang-Barsky clip of a tile-space segment to the tile itself.
 function clipTile(a, b, extent) {

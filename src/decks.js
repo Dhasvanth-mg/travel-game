@@ -127,27 +127,52 @@ export function decks(roads, terrain, { x, z, size, add }) {
     // Guard rails, left open wherever another road joins at this height.
     for (const side of [-1, 1]) {
       const off = side * (half - 0.15);
-      const open = near.some((other) => {
-        if (other === road) return false;
-        const [c, d, , , p] = other;
-        const hit = closest([mx + dz * off, mz - dx * off], [[c, d]]);
-        if (!hit) return false;
-        const h = p.h[0] + (p.h[1] - p.h[0]) * hit.t;
-        return hit.gap < roadWidth(p) / 2 + 0.25 && Math.abs(h - hm) < 2.2;
-      });
-      if (open) continue;
-      const from = [a[0] + dz * off, a[1] - dx * off],
-        to = [b[0] + dz * off, b[1] - dx * off];
-      const rail = new T.BoxGeometry(0.24, 0.9, Math.hypot(length, hb - ha))
-        .rotateX(-Math.atan2(hb - ha, length))
-        .rotateY(Math.atan2(dx, dz))
-        .translate(
-          (from[0] + to[0]) / 2 - x,
-          hm + 0.45,
-          (from[1] + to[1]) / 2 - z,
+      // Where the rail is at `t` along the piece.
+      const at = (t) => [
+        a[0] + (b[0] - a[0]) * t + dz * off,
+        a[1] + (b[1] - a[1]) * t - dx * off,
+      ];
+      const joined = (t) =>
+        near.some((other) => {
+          if (other === road) return false;
+          const [c, d, , , p] = other;
+          const hit = closest(at(t), [[c, d]]);
+          if (!hit) return false;
+          const h = p.h[0] + (p.h[1] - p.h[0]) * hit.t;
+          return (
+            hit.gap < roadWidth(p) / 2 + 0.25 &&
+            Math.abs(h - ha - (hb - ha) * t) < 2.2
+          );
+        });
+      // Checked every couple of metres, so no rail pokes into a merging lane.
+      const count = Math.max(1, Math.ceil(length / 2));
+      let from = null;
+      for (let i = 0; i <= count; i++) {
+        const clear =
+          i < count && ![0, 0.5, 1].some((s) => joined((i + s) / count));
+        if (clear) from ??= i / count;
+        else if (from !== null) {
+          rail(at(from), at(i / count), from, i / count);
+          from = null;
+        }
+      }
+      function rail(start, end, s, e) {
+        const low = ha + (hb - ha) * s,
+          high = ha + (hb - ha) * e,
+          run = length * (e - s);
+        add(
+          new T.BoxGeometry(0.24, 0.9, Math.hypot(run, high - low))
+            .rotateX(-Math.atan2(high - low, run))
+            .rotateY(Math.atan2(dx, dz))
+            .translate(
+              (start[0] + end[0]) / 2 - x,
+              (low + high) / 2 + 0.45,
+              (start[1] + end[1]) / 2 - z,
+            ),
+          RAIL,
         );
-      add(rail, RAIL);
-      solid(from, to, ha, hb, 0.28, 1.1, 0.55);
+        solid(start, end, low, high, 0.28, 1.1, 0.55);
+      }
     }
 
     // Pillars under the higher spans, never standing in a road below.
