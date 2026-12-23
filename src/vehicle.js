@@ -158,7 +158,7 @@ function plate() {
   mesh.position.set(0, -0.042, 2.129);
   return mesh;
 }
-export const finishes = { paint, red, stop, reverse };
+export const finishes = { paint, rim, red, stop, reverse };
 
 // A bare shell has no plate or headlight beams, for use as traffic.
 export function vehicle({ bare = false } = {}) {

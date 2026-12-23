@@ -1,3 +1,4 @@
+import { setup, tireGrip, consume, presets } from "./setup.js";
 import { spec, drive, transmission } from "./drivetrain.js";
 import * as C from "cannon-es";
 const V = C.Vec3;
@@ -195,13 +196,24 @@ export function tick(keys, walking, yaw, wet) {
     car.force.z -= (vz / pace) * drag;
     car.force.y -= 0.3 * pace * pace;
   }
+  const power =
+    setup.fuel > 0
+      ? force * presets.engine[setup.engine] * (0.35 + 0.65 * wear.engine)
+      : 0;
+  consume(power, pace, 1 / 90, walking);
+  // Gravity on the load behind the axle centre also pitches the body.
+  if (setup.payload) {
+    const offset = car.vectorToWorldFrame(new V(0, 0.12, 1.18));
+    offset.cross(new V(0, -setup.payload * 9.81, 0), offset);
+    car.torque.vadd(offset, car.torque);
+  }
   // Bent steering pulls to one side once rolling.
   const pull = wear.pull * Math.min(1, pace / 12);
   for (let i = 0; i < 4; i++) {
-    rig.wheelInfos[i].frictionSlip = typeof wet==="number"?2*wet:wet?1:2;
+    rig.wheelInfos[i].frictionSlip = tireGrip(wet);
     // With no pedal held a near-stationary car stays put, even on a hill.
     rig.setBrake(braking ? 45 : !gas && pace < 1.2 ? 16 : 0, i);
-    rig.applyEngineForce((force * (0.35 + 0.65 * wear.engine)) / 4, i);
+    rig.applyEngineForce(power / 4, i);
     if (i < 2) rig.setSteeringValue(drive.angle + pull, i);
   }
   world.step(1 / 90);

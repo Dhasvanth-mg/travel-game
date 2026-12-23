@@ -726,6 +726,16 @@
     .settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px}
     .settings label {display:grid;gap:6px;color:var(--muted);font-size:13px}
     .settings select,.settings input, .toolstrip select {color-scheme:dark;font:inherit;color:white;background:#1e313c;border-radius:5px;border:1px solid #47616e;min-height:38px;padding:5px 8px;width:100%;min-width:0}
+#fuelGauge {font-size:12px;margin-right:12px;color:#cbdadd}
+#garage {width:min(670px,96vw)}
+#garage::backdrop {background:#0d151c}
+#garageBack {background:var(--amber);color:#15212a}
+#turntable {width:100%;height:auto;cursor:grab;touch-action:none;margin:14px auto}
+#mass,#stock {font-size:13px}
+#garage button:disabled{opacity:.48}
+#garage .settings{grid-template-columns:repeat(3,1fr)}
+#garage section:last-child .settings {grid-template-columns:auto;margin-top:12px}
+@media(max-width:560px){#garage .settings{grid-template-columns:repeat(2,1fr)}#fuelGauge{display:none}}
   </style>
   <style>
     /* Driving HUD: type over the world, with little boxing. */
@@ -910,7 +920,7 @@
         <span id="speed">0</span> km/h <span id="gear">D1</span>
       </div>
       <div id="tach"><i></i></div>
-      <span id="rpm"></span><span id="braking" hidden>Brake</span>
+      <span id="fuelGauge"></span><span id="rpm"></span><span id="braking" hidden>Brake</span>
     </div>
     <div id="help">
       <kbd>WASD</kbd> Drive <kbd>C</kbd> Camera <kbd>E</kbd> Exit
@@ -1003,10 +1013,28 @@
       >
     </div>
   </dialog>
+  <dialog id="garage" aria-label="Garage">
+    <div class="row"><h1>Garage</h1><button class="action" id="garageBack">Back to game</button></div>
+    <canvas width="1080" height="420" id="turntable" aria-label="Drag to rotate the car"></canvas>
+    <div class="row"><span id="mass"></span><button id="stock">Restore stock</button></div>
+    <section class="settings">
+      <label>Body paint<input type="color" id="paint"></label>
+      <label>Wheel finish<input type="color" id="rims"></label>
+      <label>Engine<select id="engine"></select></label>
+      <label>Tires<select id="tires"></select></label>
+      <label>Suspension<select id="suspension"></select></label>
+      <label>Gearbox<select id="gearbox"></select></label>
+    </section>
+    <section>
+      <div class="row"><div>Fuel &nbsp; <span id="tank"></span></div><button class="action" id="refill">Refuel</button></div>
+      <div class="settings"><label>Next delivery<select id="cargo"><option value="60">Parcels · 60 kg</option><option value="140">Supplies · 140 kg</option><option value="240">Equipment · 240 kg</option></select></label></div>
+      <p>Stop and press O to load. Use a map pin or take a local job. Press O at the destination to unload. X cancels the job.</p>
+    </section>
+  </dialog>
   <dialog id="menu" aria-labelledby="paused">
     <div class="row">
       <h1 id="paused">Paused</h1>
-      <button id="continue">Continue</button>
+      <div class="row"><button id="garageButton" class="action">Garage <kbd>I</kbd></button><button id="continue">Continue</button></div>
     </div>
     <section>
       <h2>Weather and time</h2>
@@ -1034,6 +1062,8 @@
         <div>Fog <kbd>F</kbd></div><div>Weather <kbd>Y</kbd></div>
         <div>Save or load <kbd>K / L</kbd></div>
         <div>Toggle HUD <kbd>H</kbd></div>
+        <div>Load or unload <kbd>O</kbd></div>
+        <div>Shift down or up <kbd>, / .</kbd></div>
         <div>Start a trip <kbd>J</kbd></div>
         <div>Sound <kbd>V</kbd></div>
         <div>Traffic <kbd>B</kbd></div>

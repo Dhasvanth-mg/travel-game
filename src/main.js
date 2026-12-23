@@ -1,3 +1,5 @@
+import { garage, payload } from "./garage.js";
+import { setup } from "./setup.js";
 import {
   conditions,
   precipitation,
@@ -22,7 +24,7 @@ import { closest } from "./routes.js";
 import { landmarkCentre } from "./landmarks.js";
 import { roadWidth } from "./terrain.js";
 import { sharedSession } from "./session.js";
-import { drive } from "./drivetrain.js";
+import { drive, shift } from "./drivetrain.js";
 import { damage } from "./damage.js";
 import { keepsLeft } from "./flow.js";
 import * as T from "three";
@@ -136,7 +138,9 @@ const others = traffic(scene, stream, {
       Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
     ),
 });
-const trip = trips(stream, plan, message, audioFx.chime);
+const trip = trips(stream, plan, message, audioFx.chime, payload);
+const shop = garage(renderer, scene);
+el("garageBack").addEventListener("click", () => menu.close());
 teleporter(plan, navigation);
 const photoreal = googleBuildings(
   scene,
@@ -217,8 +221,9 @@ function restore(s) {
     return;
   }
   plan.state.waypoint = s.waypoint ?? null;
-  trip.end();
-  harm.repair();
+  shop.restore(s.setup);
+  trip.restore(s.trip);
+  harm.restore(s.damage);
   others.clear();
   nextFix = 0;
   pendingHeight = s;
@@ -254,6 +259,9 @@ const snapshot = () =>
     dusk,
     fog,
     climate,
+    setup,
+    trip: trip.active,
+    damage: harm.snapshot(),
     car: state(car),
     foot: state(foot),
     drive,
@@ -270,7 +278,7 @@ if (sessionStorage.restore) {
 }
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
-  if (menu.open) return;
+  if (menu.open || el("garage").open) return;
   if (e.target.id === "place") return;
   if (e.target.id === "googleKey") return;
   audioFx.start();
@@ -314,6 +322,23 @@ onkeydown = (e) => {
       mode(true);
       message("On foot · Drag to look");
     } else message("Stop before exiting");
+  }
+  if (k === "i") {
+    el("pause").click();
+    shop.open();
+    return;
+  }
+  if (k === "o") {
+    if (walking) message("Get back in the car to deliver");
+    else trip.delivery(car, Number(el("cargo").value));
+  }
+  if ((k === "," || k === ".") && !walking) {
+    if (!shift(k === "," ? -1 : 1, car.vectorToLocalFrame(car.velocity).z))
+      message(
+        setup.gearbox === "Automatic"
+          ? "Choose Sequential in the garage"
+          : "Shift unavailable",
+      );
   }
   if (k === "j") {
     if (walking) message("Get back in the car to start a trip");
@@ -581,7 +606,12 @@ function frame(t) {
   if (inside) dashboard.update(speed, drive, t, renderer, scene);
   el("instruments").hidden = walking || inside;
   el("speed").textContent = speed;
-  el("gear").textContent = drive.gear < 0 ? "R" : "D" + drive.gear;
+  el("gear").textContent =
+    drive.gear < 0
+      ? "R"
+      : (setup.gearbox === "Automatic" ? "D" : "M") + drive.gear;
+  el("fuelGauge").textContent =
+    setup.fuel > 0 ? setup.fuel.toFixed(1) + " L" : "Empty · I to refill";
   el("rpm").textContent = Math.round(drive.rpm) + " rpm";
   el("braking").hidden = !drive.braking;
   el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));

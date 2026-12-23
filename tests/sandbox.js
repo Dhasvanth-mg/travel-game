@@ -73,6 +73,92 @@ try {
   assert.equal((await save()).climate.weather, "Rain");
   await key("r");
   await run(3);
+  await key("i");
+  await shot("garage");
+  await p.selectOption("#engine", "Sport");
+  await p.selectOption("#tires", "Winter");
+  await p.selectOption("#suspension", "Firm");
+  await p.selectOption("#gearbox", "Sequential");
+  await p.fill("#paint", "#158683");
+  await p.selectOption("#cargo", "240");
+  await shot("tuned");
+  await click("#garageBack");
+  await key(".");
+  await key("o");
+  await run(2);
+  const parcel = await save();
+  console.log(parcel.setup, parcel.trip);
+  assert.equal(parcel.setup.payload, 240);
+  assert.equal(parcel.setup.paint, "#158683");
+  assert.equal(parcel.drive.gear, 2);
+  await key("r");
+  await key("l");
+  await run(2);
+  assert.equal((await save()).trip.kg, 240);
+  await shot("loaded");
+  await p.keyboard.down("w");
+  await run(12);
+  await p.keyboard.up("w");
+  const moving = await save();
+  assert(moving.setup.metres > 1 && moving.setup.fuel < parcel.setup.fuel);
+  await key("o");
+  await run(1);
+  assert.equal((await save()).setup.payload, 240);
+  await key("x");
+  await run(1);
+  assert.equal((await save()).setup.payload, 0);
+  await p.evaluate((s) => {
+    s.car.position.x = s.waypoint[0];
+    s.car.position.z = s.waypoint[1];
+    s.car.velocity = { x: 0, y: 0, z: 0 };
+    s.setup.fuel = 0;
+    localStorage.district1 = JSON.stringify(s);
+  }, parcel);
+  await key("l");
+  await run(2);
+  await key("o");
+  await run(1);
+  const unloaded = await save();
+  assert.equal(unloaded.setup.payload, 0);
+  assert.equal(unloaded.trip, null);
+  assert.equal(await p.evaluate(() => localStorage.deliveredKg), "240");
+  await key("i");
+  await click("#refill");
+  await click("#garageBack");
+  await run(1);
+  assert((await save()).setup.fuel > 45.9);
+  // Finish a second load by driving the full spawn route, without repositioning.
+  await key("r");
+  await run(3);
+  await key("o");
+  await run(1);
+  const job = await save();
+  assert(job.trip.target[1] < -80 && Math.abs(job.trip.target[0]) < 2);
+  await p.keyboard.down("w");
+  for (let i = 0; i < 42; i++) {
+    await run(2);
+    const state = await save();
+    const gap = state.car.position.z - job.trip.target[1];
+    const brakingDistance = state.car.velocity.z ** 2 / 22;
+    if (gap < brakingDistance + 2) break;
+  }
+  await p.keyboard.up("w");
+  await p.keyboard.down("Space");
+  await run(25);
+  await p.keyboard.up("Space");
+  const atStop = await save();
+  console.log("Delivery stop", atStop.car.position, atStop.car.velocity);
+  assert(
+    Math.hypot(
+      atStop.car.position.x - job.trip.target[0],
+      atStop.car.position.z - job.trip.target[1],
+    ) < 9,
+  );
+  await key("o");
+  await run(2);
+  assert.equal((await save()).setup.payload, 0);
+  assert.equal(await p.evaluate(() => localStorage.deliveredKg), "480");
+  await shot("delivered");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

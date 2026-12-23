@@ -52,3 +52,11 @@ J starts a timed trip to a named street nearby. Follow the orange route; arrival
 Teleport: press the Teleport button, then pick a preset, search a place name (OpenStreetMap Nominatim) or type latitude, longitude. A waypoint on the full map also offers Teleport here. Arrivals reload in live mode and need the network. Beaver Stadium is a hand-built approximation on its mapped footprint.
 
 Google 3D buildings: in the pause menu paste your own Google Maps API key (Map Tiles API enabled, billing on). Where Google has 3D buildings, Photorealistic 3D Tiles then replace the generated buildings in live mode, with attribution on screen. The game keeps its own roads and bends Google's ground to meet them, and draws its own version of any building a street runs through; collisions still use the map footprints. Elsewhere the map-built world stays. The key stays in browser storage. Usage may be billed by Google.
+
+## Garage and deliveries
+
+I opens the garage. Drag to rotate the preview, choose body and wheel colors, and tune the engine, springs, damping and tires. Shift the sequential gearbox with comma and period. Reverse engages automatically at low speed. A 46 L tank feeds the engine. Consumption uses idle time and estimated work at the wheels. Refuel in the garage.
+
+Select a load in the garage, then press O at a standstill to start a delivery to a reachable waypoint or a nearby street. Stop within 9 m and press O again to unload. X cancels and releases the cargo. Cargo changes chassis mass and rear axle loading. The load is simulated inside the car. K and L include active jobs, fuel, odometer, tuning, component wear and the latest 24 dent events. R starts a fresh stock drive.
+
+Run npm run test:sandbox to check weather, garage changes and a driven delivery offline.

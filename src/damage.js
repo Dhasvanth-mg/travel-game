@@ -50,8 +50,7 @@ export function dent(body, point, into, severity) {
       v.addScaledVector(into, depth * fall * (0.55 + 0.9 * grain));
       v.y += (grain - 0.5) * 0.16 * fall * severity;
       // Metal folds only so far.
-      if (v.distanceTo(start) > 0.55)
-        v.sub(start).setLength(0.55).add(start);
+      if (v.distanceTo(start) > 0.55) v.sub(start).setLength(0.55).add(start);
       position.setXYZ(i, v.x, v.y, v.z);
       moved.add(i - (i % 3));
     }
@@ -81,8 +80,7 @@ export function undent(body) {
 }
 
 // How hard a knock at `speed` metres a second is, from a scrape to a wreck.
-export const severity = (speed) =>
-  Math.max(0, Math.min(1, (speed - 3.5) / 20));
+export const severity = (speed) => Math.max(0, Math.min(1, (speed - 3.5) / 20));
 
 function puff() {
   const c = document.createElement("canvas");
@@ -102,6 +100,7 @@ export function damage(scene, body, wear) {
   const state = { total: 0, broken: [false, false] };
   body.panels = [];
   body.traverse((m) => m.isMesh && body.panels.push(m));
+  const impacts = [];
   const smoke = [];
   let texture,
     clock = 0,
@@ -109,13 +108,14 @@ export function damage(scene, body, wear) {
 
   function show() {
     label.hidden = state.total < 1;
-    label.textContent =
-      "Damage " + Math.round(state.total) + "% · U to repair";
+    label.textContent = "Damage " + Math.round(state.total) + "% · U to repair";
   }
 
   function hit(point, into, speed) {
     const hard = severity(speed);
     if (!hard) return 0;
+    impacts.push([point.toArray(), into.toArray(), hard]);
+    if (impacts.length > 24) impacts.shift();
     dent(body, point, into, hard);
     state.total = Math.min(100, state.total + 4 + hard * 50);
     const front = point.z < -1.2;
@@ -134,6 +134,7 @@ export function damage(scene, body, wear) {
   }
 
   function repair() {
+    impacts.length = 0;
     undent(body);
     state.total = 0;
     state.broken = [false, false];
@@ -182,5 +183,23 @@ export function damage(scene, body, wear) {
     }
   }
 
-  return { state, hit, repair, update };
+  function restore(saved) {
+    repair();
+    if (!saved) return;
+    Object.assign(state, saved.state);
+    Object.assign(wear, saved.wear);
+    for (const [point, into, severity] of saved.impacts.slice(-24)) {
+      impacts.push([point, into, severity]);
+      dent(body, new T.Vector3(...point), new T.Vector3(...into), severity);
+    }
+    show();
+  }
+  return {
+    state,
+    hit,
+    repair,
+    update,
+    restore,
+    snapshot: () => ({ state, wear, impacts }),
+  };
 }

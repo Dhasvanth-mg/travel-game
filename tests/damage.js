@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as T from "three";
-import { dent, undent, severity } from "../src/damage.js";
+import { damage, dent, undent, severity } from "../src/damage.js";
 
 assert.equal(severity(2), 0, "a touch leaves no mark");
 assert(severity(30) === 1 && severity(10) > 0.2);
@@ -33,3 +33,15 @@ undent(body);
 assert.equal(front(), before);
 assert.equal(body.children[0].dents, null);
 console.log("damage ok");
+
+globalThis.document = { getElementById: () => ({}) };
+const wear = { engine: 1, pull: 0 };
+const harm = damage(new T.Scene(), body, wear);
+harm.hit(new T.Vector3(0.45, 0, -2), new T.Vector3(0, 0, 1), 18);
+const state = structuredClone(harm.snapshot()),
+  after = front();
+harm.repair();
+assert.equal(front(), before);
+harm.restore(state);
+assert.equal(front(), after);
+assert(harm.state.broken[1] && wear.engine < 1 && wear.pull < 0);
