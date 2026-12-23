@@ -1,3 +1,4 @@
+import { sheltered } from "./pavilion.js";
 import * as T from "three";
 
 export const climates = {
@@ -77,7 +78,7 @@ export function precipitation(scene) {
   scene.add(group);
   const wrap = (n, d) => n - d * Math.floor(n / d);
   let t = 0;
-  return function fall(dt, weather, camera, origin) {
+  return function fall(dt, weather, camera, origin, room) {
     t += dt;
     snow.visible = weather === "Snow";
     rain.visible = weather === "Rain";
@@ -93,7 +94,9 @@ export function precipitation(scene) {
       const x = wrap(p.x + wind * t + sway - origin.x - c.x, 42) + c.x - 21;
       const z = wrap(p.z + wind * t * 0.24 - origin.z - c.z, 42) + c.z - 21;
       const y = wrap(p.y - (flake ? 1.3 : 16) * t - c.y, 22) + c.y - 6;
-      const inside = (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < 2.5;
+      const inside =
+        sheltered(room, x + origin.x, y, z + origin.z) ||
+        (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < 2.5;
       const k = flake ? i : i * 2;
       positions.setXYZ(k, x, inside ? c.y - 50 : y, z);
       if (!flake)

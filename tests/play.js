@@ -48,6 +48,9 @@ try {
   console.log(s.foot.position);
   assert(s.walking && s.foot.position.x > 9);
   await p.keyboard.up("d");
+  assert.equal(await p.locator("#walkHelp").getAttribute("hidden"), null);
+  await press("1");
+  assert.equal((await run(2)).pavilionLights, false);
   await press("t");
   await press("f");
   await press("k");
@@ -60,6 +63,12 @@ try {
       loaded.walking &&
       Math.abs(s.foot.position.x - loaded.foot.position.x) < 0.2,
   );
+  assert.equal(loaded.pavilionLights, false);
+  await press("1");
+  await press("2");
+  const morning = await run(1);
+  assert.equal(morning.pavilionLights, true);
+  assert.equal(Math.floor(morning.climate.minutes), 420);
   await press("r");
   await p.keyboard.down("w");
   s = await run(26);
@@ -92,6 +101,20 @@ try {
   await p.keyboard.up("d");
   console.log("Regenerated pavilion counter", contact.foot.position.x);
   assert(contact.foot.position.x > 14 && contact.foot.position.x < 14.5);
+  await p.mouse.move(320, 320);
+  await p.mouse.down();
+  await p.mouse.move(634, 339);
+  await p.mouse.up();
+  await press("t");
+  await press("y");
+  await p.keyboard.down("s");
+  await run(5);
+  await p.keyboard.up("s");
+  await p.screenshot({ path: "dist/pavilion.png" });
+  await p.keyboard.down("s");
+  const outside = await run(28);
+  await p.keyboard.up("s");
+  assert(outside.foot.position.x < 7.6);
   execFileSync("python", ["tests/tone.py"]);
   await p.setInputFiles("#tracks", os.tmpdir() + "/travel-tone.wav");
   await p.waitForFunction(

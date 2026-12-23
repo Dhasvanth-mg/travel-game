@@ -6,7 +6,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "npm run build && node tests/routes.js && node tests/profile.js && node tests/bridge.js && node tests/passage.js && node tests/damage.js && node tests/projection.js && node tests/drive.js && node tests/terrain.js && node tests/play.js && node tests/distance.js && node tests/traffic.js && node tests/people.js && node tests/google.js && node tests/feel.js",
+    "test": "npm run build && node tests/routes.js && node tests/profile.js && node tests/bridge.js && node tests/passage.js && node tests/damage.js && node tests/projection.js && node tests/drive.js && node tests/terrain.js && node tests/play.js && node tests/distance.js && node tests/traffic.js && node tests/people.js && node tests/pavilion.js && node tests/google.js && node tests/feel.js",
     "build": "node tools/build.js",
     "test:live": "npm run build && node tests/realtime.js",
     "test:online": "npm run build && node tests/online.js",

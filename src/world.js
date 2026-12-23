@@ -1,3 +1,4 @@
+import { lodge, furnish } from "./pavilion.js";
 import { frontage } from "./frontage.js";
 import { setOrigin, away } from "./projection.js";
 import { landmarks } from "./landmarks.js";
@@ -332,7 +333,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     }
     target = batches;
   });
-  // Roadside pavilion with an open central entrance.
+  // Roadside pavilion. The sliding doors move independently of the tile.
   function pavilion(x, z, w, d) {
     outlines.push([
       [x - w / 2, z - d / 2],
@@ -345,7 +346,12 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     wall(w / 2, 0, 0.3, d);
     for (let s of [-1, 1]) {
       wall(0, (s * d) / 2, w, 0.3);
-      wall(-w / 2, (s * (d + 2.6)) / 4, 0.3, (d - 2.6) / 2);
+      wall(
+        -w / 2,
+        (s * (d + lodge.entrance)) / 4,
+        0.3,
+        (d - lodge.entrance) / 2,
+      );
     }
     slab(x, 4, z, w + 1, 0.35, d + 1, 0x394442, 0, true);
     for (const side of [-1, 1]) {
@@ -370,7 +376,10 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     for (let s of [-1, 1])
       slab(x, 2, z + s * (d / 2 - 0.2), 5, 2, 0.1, 0x315561);
   }
-  if (!away && key === keyAt(13, 0)) pavilion(13, 0, 10, 12);
+  if (!away && key === keyAt(lodge.x, lodge.z)) {
+    pavilion(lodge.x, lodge.z, lodge.width, lodge.depth);
+    if (!far) furnish(lodge, slab);
+  }
 
   const spans = decks(near, sample, { x, z, size, add });
 

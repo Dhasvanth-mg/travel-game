@@ -1,3 +1,4 @@
+import { interior, lodge } from "./pavilion.js";
 import { RaycastResult, Vec3 } from "cannon-es";
 import { people } from "./people.js";
 import { controller } from "./controller.js";
@@ -60,6 +61,8 @@ if (landing) {
 }
 const stream = district(terrainRoot);
 const crowd = people(scene, stream);
+const shelter = interior(terrainRoot, world, away ? null : lodge, stream);
+let indoors = false;
 const gamepad = controller();
 let thirdPerson = false;
 stream(car.position);
@@ -271,6 +274,8 @@ function restore(s) {
     b.aabbNeedsUpdate = true;
   }
   thirdPerson = !!s.thirdPerson;
+  indoors = false;
+  shelter?.reset(s.pavilionLights ?? true);
   if (["0", "12", "28"].includes(s.population))
     el("population").value = s.population;
   yaw = s.yaw;
@@ -291,6 +296,7 @@ const snapshot = () =>
     walking,
     thirdPerson,
     population: el("population").value,
+    pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
     yaw,
@@ -347,6 +353,15 @@ onkeydown = (e) => {
   keys[k] = true;
   if (e.repeat) return;
   if (k === " " && walking) jump();
+  if (walking && indoors && k === "1") {
+    shelter.toggle();
+    message(shelter.powered() ? "Lights on" : "Lights off");
+  }
+  if (walking && indoors && k === "2") {
+    climate.minutes = 420;
+    atmosphere();
+    message("Rested until 07:00");
+  }
   if (k === "c" && walking) {
     thirdPerson = !thirdPerson;
     message(thirdPerson ? "Third person" : "First person");
@@ -642,6 +657,7 @@ function frame(t) {
   last = t;
   while (acc >= 1 / 90) {
     const focus = walking ? foot.position : car.position;
+    indoors = shelter?.update(1 / 90, focus, walking, !google) ?? false;
     others.step(1 / 90, focus, obstacles().concat(pedestrians));
     tick(keys, walking, yaw, weather.grip);
     acc -= 1 / 90;
@@ -653,6 +669,12 @@ function frame(t) {
     Math.floor(focus.z / 100) * 100,
   );
   terrainRoot.position.copy(origin).negate();
+  if (
+    shelter &&
+    Math.abs(focus.x - lodge.x) < 30 &&
+    Math.abs(focus.z - lodge.z) < 30
+  )
+    shelter.board(timeLabel(climate.minutes));
   others.render(origin);
   crowd.render(
     origin,
@@ -702,7 +724,7 @@ function frame(t) {
       yaw,
       Math.min(1, Math.hypot(car.velocity.x, car.velocity.z) / 50),
     );
-  fall(elapsed, climate.weather, camera, origin);
+  fall(elapsed, climate.weather, camera, origin, away || google ? null : lodge);
   lights(
     drive.braking,
     drive.gear < 0,
@@ -723,7 +745,7 @@ function frame(t) {
           ? 1
           : Math.abs(pad.gas ?? 0)
         : 0,
-    rain: climate.weather === "Rain",
+    rain: climate.weather === "Rain" && !indoors,
     slip: Math.max(0, Math.abs(side) - 1.2),
     walking,
   });
@@ -748,13 +770,17 @@ function frame(t) {
     camera.fov += (lens - camera.fov) * Math.min(1, elapsed * 3);
     camera.updateProjectionMatrix();
   }
-  el("help").style.display = walking || inside || speed > 3 ? "none" : "";
+  el("help").style.display =
+    (walking && !indoors) || inside || (!walking && speed > 3) ? "none" : "";
+  el("walkHelp").hidden = !indoors;
+  el("driveHelp").hidden = indoors;
   if (!el("hud").hidden && t >= nextFix) {
     const heading = walking
       ? yaw
       : new T.Euler().setFromQuaternion(body.quaternion, "YXZ").y;
     const { lat, lon, bearing } = navigation(focus.x, focus.z, heading);
     plan.draw(focus, heading, walking ? car.position : null, bearing);
+    if (indoors) el("street").textContent = "West College Pavilion";
     el("gps").textContent =
       lat.toFixed(5) +
       ", " +
