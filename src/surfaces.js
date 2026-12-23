@@ -45,6 +45,7 @@ function randomSequence() {
     ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 // Use independent frequencies for aggregate, wear, and larger resurfaced patches.
+export const surfaceWeather={value:0};
 let grain;
 export function pavementDetail(material, hybrid = true) {
   if (!grain) {
@@ -62,9 +63,10 @@ export function pavementDetail(material, hybrid = true) {
     grain.needsUpdate = true;
   }
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.roadWeather=surfaceWeather;
     shader.uniforms.surfaceNoise = { value: grain };
     shader.fragmentShader =
-      "uniform sampler2D surfaceNoise;\n" +
+      "uniform float roadWeather; uniform sampler2D surfaceNoise;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
@@ -73,6 +75,8 @@ export function pavementDetail(material, hybrid = true) {
       float wear=texture2D(surfaceNoise,vMapUv*3.).r-.5;
       float stain=texture2D(surfaceNoise,vMapUv).r-.5;
       diffuseColor.rgb *= 1.+grit*.45+wear*.24+stain*.17;
+      if(roadWeather<0.) diffuseColor.rgb*=.62+stain*.25;
+      if(roadWeather>0.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.83,.9),clamp(.45+stain*.45+wear*.19,.16,.88));
    `,
       );
     if (hybrid) keepStreet(shader);

@@ -1,3 +1,10 @@
+import {
+  conditions,
+  precipitation,
+  timeLabel,
+  advanceClock,
+  climates,
+} from "./weather.js";
 import { streetView } from "./street-view.js";
 import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
@@ -57,14 +64,33 @@ let keys = {},
   yaw = 0,
   fog = false,
   dusk = false;
-const skyLabel = () =>
-  (dusk ? "18:30" : "11:00") + (fog ? "   /   Fog" : "   /   Clear");
+const climate = conditions();
+const fall = precipitation(scene);
+const skyLabel = () => timeLabel(climate.minutes) + "   /   " + climate.weather;
 function atmosphere() {
-  lighting.set(dusk, fog);
+  const { minutes, weather, rate } = climate;
+  const old = dusk;
+  dusk = minutes >= 1050 || minutes < 420;
+  fog = weather === "Fog";
+  lighting.set(minutes, weather);
   post.look(dusk);
-  nightLights(terrainRoot, dusk);
+  if (old !== dusk || el("status").dataset.weather !== weather)
+    nightLights(terrainRoot, dusk, weather);
+  el("status").dataset.weather = weather;
   el("status").textContent = skyLabel();
+  el("climate").value = weather;
+  el("clockTime").value = timeLabel(minutes);
+  el("clockRate").value = rate;
 }
+el("clockTime").onchange = (e) => {
+  if (e.target.value) climate.minutes = e.target.valueAsNumber / 60000;
+  atmosphere();
+};
+el("clockRate").onchange = (e) => (climate.rate = Number(e.target.value));
+el("climate").onchange = (e) => {
+  climate.weather = e.target.value;
+  atmosphere();
+};
 atmosphere();
 const audio = new Audio();
 let tracks = [],
@@ -106,7 +132,9 @@ const plan = roadMap(stream);
 const audioFx = sound();
 const others = traffic(scene, stream, {
   honk: (driver) =>
-    audioFx.horn(Math.hypot(driver.x - car.position.x, driver.z - car.position.z)),
+    audioFx.horn(
+      Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
+    ),
 });
 const trip = trips(stream, plan, message, audioFx.chime);
 teleporter(plan, navigation);
@@ -204,7 +232,8 @@ function restore(s) {
       b[k].copy(state[k]);
     b.aabbNeedsUpdate = true;
   }
-  ({ yaw, dusk, fog } = s);
+  yaw = s.yaw;
+  Object.assign(climate, conditions(s.climate ?? s));
   Object.assign(view, s.view ?? { mode: 0, pitch: 0, range: 6.3 });
   atmosphere();
 }
@@ -224,6 +253,7 @@ const snapshot = () =>
     yaw,
     dusk,
     fog,
+    climate,
     car: state(car),
     foot: state(foot),
     drive,
@@ -303,8 +333,15 @@ onkeydown = (e) => {
   if (k === "h") el("hud").hidden = !el("hud").hidden;
   if (k === "p") toggleAudio();
   if (k === "g") el("gps").hidden = !el("gps").hidden;
-  if (k === "f") fog = !fog;
-  if (k === "t") dusk = !dusk;
+  if (k === "f" || k === "t" || k === "y") {
+    if (k === "f") climate.weather = fog ? "Clear" : "Fog";
+    if (k === "t") climate.minutes = dusk ? 660 : 1110;
+    if (k === "y") {
+      const list = Object.keys(climates);
+      climate.weather = list[(list.indexOf(climate.weather) + 1) % list.length];
+    }
+    atmosphere();
+  }
   if (k === "r") {
     restore(JSON.parse(initial));
     message("West College Ave");
@@ -323,7 +360,6 @@ onkeydown = (e) => {
   } catch {
     message("Save unavailable");
   }
-  atmosphere();
 };
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 onblur = () => (keys = {});
@@ -378,8 +414,7 @@ function land() {
     .flatMap((t) => t.roads)
     .filter(
       (r) =>
-        roadWidth(r[4]) >= 6 &&
-        (!keep || closest([sx, sz], [r])?.gap >= keep),
+        roadWidth(r[4]) >= 6 && (!keep || closest([sx, sz], [r])?.gap >= keep),
     );
   // Street level first: an address is not on the flyover above it.
   const level = roads.filter((r) => !r[4]?.deck);
@@ -480,12 +515,17 @@ function frame(t) {
     pendingHeight = null;
   }
   const elapsed = Math.min(0.12, (t - last) / 1000);
+  const minute = Math.floor(climate.minutes);
+  advanceClock(climate, elapsed);
+  if (minute !== Math.floor(climate.minutes)) atmosphere();
+  const weather = climates[climate.weather];
+  lighting.wind(elapsed, weather.wind);
   acc += elapsed;
   last = t;
   while (acc >= 1 / 90) {
     const focus = walking ? foot.position : car.position;
     others.step(1 / 90, focus, obstacles());
-    tick(keys, walking, yaw, fog);
+    tick(keys, walking, yaw, weather.grip);
     acc -= 1 / 90;
   }
   const focus = walking ? foot.position : car.position;
@@ -516,7 +556,13 @@ function frame(t) {
       yaw,
       Math.min(1, Math.hypot(car.velocity.x, car.velocity.z) / 50),
     );
-  lights(drive.braking, drive.gear < 0, dusk || fog, harm.state.broken);
+  fall(elapsed, climate.weather, camera, origin);
+  lights(
+    drive.braking,
+    drive.gear < 0,
+    dusk || climate.weather !== "Clear",
+    harm.state.broken,
+  );
   harm.update(elapsed, origin);
   lighting.follow(camera, walking ? camera.position : body.position);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
@@ -526,6 +572,7 @@ function frame(t) {
     rpm: drive.rpm,
     speed: Math.hypot(car.velocity.x, car.velocity.z),
     throttle: !walking && (keys.w || keys.s) && !drive.braking ? 1 : 0,
+    rain: climate.weather === "Rain",
     slip: Math.max(0, Math.abs(side) - 1.2),
     walking,
   });
@@ -562,7 +609,8 @@ function frame(t) {
     nextFix = t + 75;
   }
   photoreal.update(t, origin, focus, dusk);
-  if (photoreal.active) Object.assign(scene.fog, { near: 400, far: 1100 });
+  if (photoreal.active && climate.weather === "Clear")
+    Object.assign(scene.fog, { near: 400, far: 1100 });
   if (photoreal.active !== google) {
     google = photoreal.active;
     // Google draws its own distance, trees and posts.

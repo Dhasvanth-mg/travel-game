@@ -1,4 +1,4 @@
-import { leaves, pavementDetail, roadSurface } from "./surfaces.js";
+import { leaves, pavementDetail, roadSurface, surfaceWeather } from "./surfaces.js";
 import { paintGround } from "./imagery.js";
 import { facadeTexture, windowGlow } from "./facade.js";
 import { inventory, clearCache } from "./cache.js";
@@ -12,11 +12,14 @@ const STRUCTURE = [0x9b978d, 0xb9b5aa];
 const SOFFIT = 0x8d8a83;
 const NEAR = 2,
   FAR = 4;
-export function nightLights(scene, on) {
+let roughness=1;
+export function nightLights(scene,on,weather){
+  roughness=weather==="Rain"?.3:on?.58:1;
+  surfaceWeather.value=weather==="Snow"?1:weather==="Rain"?-1:0;
   night.value = +on;
   scene.traverse((mesh) => {
     // Evening asphalt picks up a little sheen from the sky.
-    if (mesh.userData.ground) mesh.material.roughness = on ? 0.58 : 1;
+    if (mesh.userData.ground) mesh.material.roughness = roughness;
     else if (mesh.userData.lamp) mesh.material.emissiveIntensity = on ? 4 : 0;
     else if (mesh.material?.emissiveMap) mesh.material.emissiveIntensity = +on;
   });
@@ -61,11 +64,11 @@ function mount(scene, tile) {
         m.color === null
           ? {
               map,
-              roughness: night.value ? 0.58 : 1,
+              roughness,
               ...(shine && { roughnessMap: shine }),
             }
           : paving
-            ? { map: roadSurface(m.color), roughness: night.value ? 0.58 : 1 }
+            ? { map: roadSurface(m.color), roughness }
           : m.color === "far"
             ? { map: facadeTexture("facade5"), vertexColors: true }
           : m.color === "leaves"
@@ -104,7 +107,7 @@ function mount(scene, tile) {
       mesh.material.emissiveIntensity = night.value * 4;
       mesh.userData.lamp = true;
     }
-    mesh.userData.ground = m.color === null;
+    mesh.userData.ground = m.color === null || paving;
     mesh.userData.span = m.span || paving || STRUCTURE.includes(m.color);
     mesh.castShadow = m.color !== null && !tile.far && !paving;
     mesh.receiveShadow = !tile.far;

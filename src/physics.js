@@ -198,7 +198,7 @@ export function tick(keys, walking, yaw, wet) {
   // Bent steering pulls to one side once rolling.
   const pull = wear.pull * Math.min(1, pace / 12);
   for (let i = 0; i < 4; i++) {
-    rig.wheelInfos[i].frictionSlip = wet ? 1 : 2;
+    rig.wheelInfos[i].frictionSlip = typeof wet==="number"?2*wet:wet?1:2;
     // With no pedal held a near-stationary car stays put, even on a hill.
     rig.setBrake(braking ? 45 : !gas && pace < 1.2 ? 16 : 0, i);
     rig.applyEngineForce((force * (0.35 + 0.65 * wear.engine)) / 4, i);

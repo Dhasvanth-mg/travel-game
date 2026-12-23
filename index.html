@@ -723,6 +723,9 @@
         max-height: 50vh;
       }
     }
+    .settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px}
+    .settings label {display:grid;gap:6px;color:var(--muted);font-size:13px}
+    .settings select,.settings input, .toolstrip select {color-scheme:dark;font:inherit;color:white;background:#1e313c;border-radius:5px;border:1px solid #47616e;min-height:38px;padding:5px 8px;width:100%;min-width:0}
   </style>
   <style>
     /* Driving HUD: type over the world, with little boxing. */
@@ -1006,6 +1009,14 @@
       <button id="continue">Continue</button>
     </div>
     <section>
+      <h2>Weather and time</h2>
+      <div class="settings">
+        <label>Conditions <select id="climate"><option>Clear</option><option>Rain</option><option>Snow</option><option>Fog</option></select></label>
+        <label>Local time <input type="time" id="clockTime" value="11:00"></label>
+        <label>Clock <select id="clockRate"><option value="0">Fixed</option><option value="1">Real time</option><option value="30">30×</option><option value="120">120×</option><option value="600">600×</option></select></label>
+      </div>
+    </section>
+    <section>
       <h2>Controls</h2>
       <div id="bindings">
         <div>Drive or walk <kbd>W A S D</kbd></div>
@@ -1020,7 +1031,7 @@
         <div>Mini map <kbd>N</kbd></div>
         <div>Clear waypoint <kbd>X</kbd></div>
         <div>Time of day <kbd>T</kbd></div>
-        <div>Fog <kbd>F</kbd></div>
+        <div>Fog <kbd>F</kbd></div><div>Weather <kbd>Y</kbd></div>
         <div>Save or load <kbd>K / L</kbd></div>
         <div>Toggle HUD <kbd>H</kbd></div>
         <div>Start a trip <kbd>J</kbd></div>

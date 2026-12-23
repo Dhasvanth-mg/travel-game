@@ -2,7 +2,7 @@
 
 Open dist/index.html in Chrome. For a fresh checkout install Node 22, run npm ci and npm run build once. The entire dist folder can then move offline. Run npm test with Chrome and Python 3 installed. Tests use a controlled frame clock and temporary audio fixture.
 
-Press G for simulated WGS84 latitude, longitude and heading in degrees clockwise from true north. Drive with WASD, brake with Space and exit with E when stopped. At spawn exit and hold D to enter the pavilion, then drag to look. E near the car returns to driving. R resets the scene. T toggles daylight and dusk. F toggles fog and lower traction. K saves and L restores in the same browser profile and file location. Choose one or more local audio files for a looping playlist. P pauses or resumes. Reselect files after reopening.
+Press G for simulated WGS84 latitude, longitude and heading in degrees clockwise from true north. Drive with WASD, brake with Space and exit with E when stopped. At spawn exit and hold D to enter the pavilion, then drag to look. E near the car returns to driving. R resets the scene. T toggles daylight and dusk. F toggles fog. Y cycles clear, rain, snow and fog. Escape opens a weather selector, local clock and time rate up to 600×. Rain and snow change visibility, grip and road appearance. The sun follows an approximate daily arc. Weather is simulated locally and time is independent of real-world traffic estimates. K saves and L restores in the same browser profile and file location. Choose one or more local audio files for a looping playlist. P pauses or resumes. Reselect files after reopening.
 
 ## Views and navigation
 
@@ -24,11 +24,11 @@ The small derived fixture uses OpenStreetMap ways from https://api.openstreetmap
 
 ## Scope
 
-The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district uses 10 m terrain sampling. Lane counts and road classes inform estimated pavement widths. Mapped floor counts use 3.2 m per floor where available. Facades, tree shapes and extra street plantings are generated. The bundled extract includes 378 tree locations and 134 lamp locations. There is no bundled global elevation dataset, clutch or differential model or damage yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
+The car uses four suspension rays with tire impulses at 90 Hz, a five-speed automatic with torque interpolated from a sample curve and a single chassis collider. The pedestrian uses a sphere. Building walls use oriented boxes. Roofs and windows are visual. The district uses 10 m terrain sampling. Lane counts and road classes inform estimated pavement widths. Mapped floor counts use 3.2 m per floor where available. Facades, tree shapes and extra street plantings are generated. The bundled extract includes 378 tree locations and 134 lamp locations. There is no bundled global elevation dataset, clutch or differential model yet. Camera and exit positions can clip near walls. Saves lack migration and corruption recovery.
 
 See docs/ARCHITECTURE.md and docs/spec.md for decisions and the full roadmap. Keep regional caches outside Git, document new data rights and run the offline tests before contributing.
 
-Regenerate the elevation fixture with python tools/terrain.py and Pillow. The 1.2 km square uses USGS 3DEP elevations relative to the spawn elevation of 347.94 m. The spawn pad is graded for the pavilion. Road lines are rasterized onto the same terrain used by wheel rays. No bridge decks or grade separation yet. Reset with R if an old flat-world save places the car underground.
+Regenerate the elevation fixture with python tools/terrain.py and Pillow. The 1.2 km square uses USGS 3DEP elevations relative to the spawn elevation of 347.94 m. The spawn pad is graded for the pavilion. Road lines are rasterized onto the same terrain used by wheel rays. Bridge decks use separate estimated heights. Reset with R if an old flat-world save places the car underground.
 
 
 ## Real-time generation
