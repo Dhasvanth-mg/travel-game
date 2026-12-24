@@ -170,6 +170,7 @@ const replay = playback({
   origin,
   others,
   lighting,
+  illuminate: (focus) => lamps(focus, dusk),
   post,
   audioFx,
   message,

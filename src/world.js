@@ -116,9 +116,13 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   const storefront =
     away || far ? () => {} : frontage(ox, oz, sample, slab, add);
   // Trees and lamp posts are solid, but give way to Google's own.
+  let streetlights = [];
   const plant = (items) => {
     solids = furniture;
-    details(x,z,site||lines.length?items.filter(({u,v})=>!onField(u,v)&&!alongStrip(u,v,lines)):items,sample,add,slab);
+    const clear = site || lines.length
+      ? items.filter(({ u, v }) => !onField(u, v) && !alongStrip(u, v, lines))
+      : items;
+    streetlights = details(x, z, clear, sample, add, slab);
     solids = boxes;
   };
   if (!far) {
@@ -434,6 +438,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   return {
     key,
     far,
+    streetlights,
     boxes: far ? [] : boxes,
     furniture: far ? [] : furniture,
     spans: far ? [] : spans,

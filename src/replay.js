@@ -16,6 +16,7 @@ export function playback({
   origin,
   others,
   lighting,
+  illuminate,
   post,
   audioFx,
   message,
@@ -339,6 +340,7 @@ export function playback({
     }
     camera.lookAt(target);
     lighting.follow(camera, body.position);
+    illuminate(body.position);
     post.render(0);
     if (capture) {
       capture = false;

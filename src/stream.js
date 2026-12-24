@@ -32,6 +32,7 @@ export function nightLights(scene, on, weather) {
 }
 function mount(scene, tile) {
   const group = new T.Group();
+  group.userData.streetlights = tile.streetlights;
   const [x, z] = tile.key.split(",").map((v) => Number(v) * size);
   const map = new T.CanvasTexture(
     new OffscreenCanvas(tile.bitmap.width, tile.bitmap.height),

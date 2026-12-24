@@ -9,50 +9,36 @@ export function streetlights(scene, root, count = 8) {
     scene.add(light);
     return light;
   });
-  const vertex = new T.Vector3();
+  const last = new T.Vector2(Infinity, Infinity);
   let near = [],
     next = 0;
-  // A tile merges its lamp heads into one mesh; recover one point for each.
-  function heads(mesh) {
-    if (mesh.userData.heads) return mesh.userData.heads;
-    const found = [];
-    const position = mesh.geometry.attributes.position;
-    for (let i = 0; i < position.count; i++) {
-      vertex.fromBufferAttribute(position, i);
-      if (
-        !found.some(
-          (p) => Math.abs(p.x - vertex.x) < 1 && Math.abs(p.z - vertex.z) < 1,
-        )
-      )
-        found.push(vertex.clone());
-    }
-    return (mesh.userData.heads = found);
-  }
-  function pick(focus) {
+  // Emissive runway markers and stadium panels share the lamp material.
+  // Only actual street lamps have a world position in the tile's list.
+  function pick(x, z) {
     const all = [];
-    for (const group of root.children)
-      for (const mesh of group.children) {
-        if (!mesh.userData.lamp) continue;
-        for (const head of heads(mesh)) {
-          const x = head.x + group.position.x,
-            z = head.z + group.position.z;
-          all.push({
-            x,
-            y: head.y - 0.35,
-            z,
-            gap: Math.hypot(
-              x + root.position.x - focus.x,
-              z + root.position.z - focus.z,
-            ),
-          });
-        }
+    for (const group of root.children) {
+      if (!group.visible || !group.userData.streetlights) continue;
+      for (const head of group.userData.streetlights) {
+        const gap = (head.x - x) ** 2 + (head.z - z) ** 2;
+        all.push({ head, gap });
       }
-    return all.sort((a, b) => a.gap - b.gap).slice(0, count);
+    }
+    return all
+      .sort((a, b) => a.gap - b.gap)
+      .slice(0, count)
+      .map((item) => item.head);
   }
   return function update(focus, dark) {
-    if (dark && performance.now() >= next) {
+    const x = focus.x - root.position.x,
+      z = focus.z - root.position.z;
+    if (!dark) next = 0;
+    else if (
+      performance.now() >= next ||
+      (x - last.x) ** 2 + (z - last.y) ** 2 > 100
+    ) {
       next = performance.now() + 400;
-      near = pick(focus);
+      last.set(x, z);
+      near = pick(x, z);
     }
     lights.forEach((light, i) => {
       const lamp = near[i];

@@ -46,9 +46,11 @@ export function plantings(roads, blocks, mapped) {
 }
 
 export function details(x, z, items, sample, add, slab) {
+  const lights = [];
   for (const { u, v, kind, seed } of items) {
     const base = sample(u, v);
     if (kind === "lamp") {
+      lights.push({ x: u, y: base + 5.02, z: v });
       slab(u, base + 2.7, v, 0.119, 5.5, 0.119, 0x303b3f, 0, true);
       slab(u, base + 0.43, v, 0.245, 0.85, 0.245, 0x303b3f);
       slab(u, base + 5.37, v, 0.55, 0.16, 0.55, 0xffe9ad);
@@ -89,4 +91,5 @@ export function details(x, z, items, sample, add, slab) {
       }
     }
   }
+  return lights;
 }
