@@ -230,3 +230,9 @@ After adding gate signs, a trial merge flagged two additions at the same locatio
 Built and verified in the tested scenarios. The main regression suite passed after the fleeing-driver changes. Separate Chrome checks passed for a civilian pursuit and save restoration, officer detention and roadblock, signals, the simulated racing wheel, airport drives and map, delivery and replay export. Rechecking the visual branch at 1f68307 against 5c0b2a2 left only the tracker conflict. The shop lighting work remains on visual-refinements. The final package test passed after the airport lighting condition was reordered. All six files in the 5,580,631 byte archive match the distribution and controls guide.
 
 The game and ZIP are local products. The reviewed visual branch was built separately and was not merged. Live airport coverage is data dependent. Only State College has the custom airport and its aircraft remain parked. Police dispatch is simulated and a unit follows recent player positions. No physical Logitech wheel or force feedback has been verified. No new test establishes global visual fidelity or performance on every device. Existing simulation and coverage work remains open.
+
+### Push verification
+
+In progress. Check that the six release commits through b6732a1 reached origin/main. Compare the remote tip with local main and check for pending files.
+
+Verified. Local and remote main both pointed to b6732a1 and the working tree was clean before this check. All six commits are on the remote. This check covers source and documentation. The packaged game remains local.
