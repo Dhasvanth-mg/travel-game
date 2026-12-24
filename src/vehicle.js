@@ -14,8 +14,8 @@ const paint = new T.MeshPhysicalMaterial({
     color: 0xe23a0a,
     roughness: 0.3,
     metalness: 0.55,
-    clearcoat: 1,
-    clearcoatRoughness: 0.04,
+    clearcoat: 0.75,
+    clearcoatRoughness: 0.06,
     side: T.DoubleSide,
   }),
   trim = material(0x181f25),
@@ -34,7 +34,7 @@ const red = lamp(0xc12016),
 // Sky reflections on the glossy parts only; the world keeps its own lighting.
 export function reflect(texture) {
   for (const [m, strength] of [
-    [paint, 1],
+    [paint, 0.72],
     [glass, 1.4],
     [rim, 0.9],
     [graphite, 0.4],
@@ -182,6 +182,14 @@ export function vehicle({ bare = false } = {}) {
     [0.818, 0.36, -0.91],
     [-0.818, 0.36, -0.91],
   );
+  // Raised centre, fender creases and shut lines, following the hood's slope.
+  const slope = -Math.atan2(0.12, 1.12);
+  box(paint, 0, 0.297, -1.46, 0.62, 0.034, 1.04, 0.015, slope);
+  for (const s of [-1, 1]) {
+    box(paint, s * 0.56, 0.307, -1.47, 0.055, 0.024, 1.1, 0.01, slope);
+    box(trim, s * 0.71, 0.303, -1.47, 0.012, 0.006, 1.12, 0, slope);
+    box(trim, s * 0.17, 0.326, -1.24, 0.11, 0.008, 0.2, 0, slope);
+  }
   panel(
     paint,
     [-0.842, 0.37, 1.799],
@@ -337,7 +345,7 @@ export function vehicle({ bare = false } = {}) {
   const tire = wheel();
   const wheels = [tire, tire.clone(), tire.clone(), tire.clone()];
   const beams = (bare ? [] : [-0.6, 0.6]).map((side) => {
-    const spot = new T.SpotLight(0xfff0cf, 0, 45, 0.5, 0.6, 1.1);
+    const spot = new T.SpotLight(0xfff0cf, 0, 70, 0.52, 0.65, 1.05);
     spot.position.set(side, 0.15, -2.1);
     spot.target.position.set(side * 1.4, -0.9, -14);
     body.add(spot, spot.target);
@@ -350,7 +358,7 @@ export function vehicle({ bare = false } = {}) {
         .set(lit ? 0xff941c : 0x54290c)
         .multiplyScalar(lit ? 4 : 1);
     }
-    beams.forEach((spot, i) => (spot.intensity = dark && !broken[i] ? 90 : 0));
+    beams.forEach((spot, i) => (spot.intensity = dark && !broken[i] ? 230 : 0));
     // Values above one are what the bloom pass picks up.
     red.color.set(braking ? 0xff4230 : 0xbb221c);
     red.color.multiplyScalar(braking ? 4 : dark ? 2.4 : 1);

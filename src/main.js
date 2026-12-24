@@ -21,6 +21,7 @@ import {
 import { streetView } from "./street-view.js";
 import { roadMap } from "./map.js";
 import { cockpit } from "./cockpit.js";
+import { streetlights } from "./streetlights.js";
 import { vehicle, reflect } from "./vehicle.js";
 import { sound } from "./audio.js";
 import { effects } from "./effects.js";
@@ -60,6 +61,7 @@ const { view, position: placeCamera } = cameraRig(camera, renderer.domElement);
 const terrainRoot = new T.Group(),
   origin = new T.Vector3();
 scene.add(terrainRoot);
+const lamps = streetlights(scene, terrainRoot);
 // Teleporting must pick the local frame before any world data is requested.
 let landing = arrival();
 if (landing) {
@@ -815,6 +817,7 @@ function frame(t) {
   );
   harm.update(elapsed, origin);
   lighting.follow(camera, walking ? camera.position : body.position);
+  lamps(walking ? camera.position : body.position, dusk);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
   const inside = !walking && view.mode === 2;
   const side = car.vectorToLocalFrame(car.velocity).x;

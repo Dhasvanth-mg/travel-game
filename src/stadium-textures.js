@@ -43,8 +43,8 @@ function frontage(ctx, lit) {
     // Shelf contents and warm pendant lights behind reflected sky.
     const pane = ctx.createLinearGradient(0, 57, 0, 235);
     pane.addColorStop(0, lit ? "#c9985a" : "#8095a2");
-    pane.addColorStop(0.35, lit ? "#e6b36f" : "#293d48");
-    pane.addColorStop(1, lit ? "#6d5138" : "#18232a");
+    pane.addColorStop(0.35, lit ? "#e6b36f" : "#51666f");
+    pane.addColorStop(1, lit ? "#6d5138" : "#2f3b3f");
     draw(pane, 14, 56, 228, 167);
     draw(pane, 188, 219, 54, 30);
     const dark = lit ? "#4b3320" : "#182128";
@@ -62,7 +62,7 @@ function frontage(ctx, lit) {
         draw(
           lit
             ? "#6f5131"
-            : ["#7c6550", "#8d856e", "#59483d", "#46575b"][(k + row + i) % 4],
+            : ["#b4906a", "#c3b894", "#8f6e59", "#6f8c92"][(k + row + i) % 4],
           24 + k * 15,
           y - h,
           10,
@@ -76,7 +76,17 @@ function frontage(ctx, lit) {
       glare.addColorStop(0.5, "#a3c1d828");
       glare.addColorStop(1, "#bfd3df55");
       draw(glare, 14, 74, 228, 147);
-      draw("#19212677", 14, 54, 228, 33);
+      draw("#19212655", 14, 54, 228, 33);
+      // Two slanting bands of reflected sky.
+      ctx.fillStyle = "#e4f0fa30";
+      for (const [u, w] of [[40, 34], [126, 14]]) {
+        ctx.beginPath();
+        ctx.moveTo(u + 62, 56);
+        ctx.lineTo(u + 62 + w, 56);
+        ctx.lineTo(u + w, 219);
+        ctx.lineTo(u, 219);
+        ctx.fill();
+      }
     }
     for (const u of [14, 95, 176, 185, 240]) draw(frame, u, 56, 4, 166);
     draw(frame, 14, 85, 228, 5);
@@ -121,7 +131,57 @@ function frontage(ctx, lit) {
   }
 }
 
+// One bay of a shop window: the room behind it by day, lamplight by night.
+function glazing(ctx, variant, lit) {
+  const draw = (...args) => fill(ctx, ...args);
+  const open = variant < 2;
+  const room = ctx.createLinearGradient(0, 0, 0, 384);
+  const tones = lit
+    ? open
+      ? ["#f2c07a", "#c98e54", "#5d412c"]
+      : ["#2a2420", "#1d1a19", "#121111"]
+    : ["#9fb6c6", "#50626a", "#283034"];
+  tones.forEach((tone, i) => room.addColorStop(i / 2, tone));
+  draw(room, 0, 0, 256, 384);
+  const dark = lit ? "#3a2817" : "#1c2327";
+  // Pendant lamps.
+  for (const u of variant === 1 ? [70, 186] : [128]) {
+    draw(dark, u - 2, 0, 4, 92);
+    draw(dark, u - 20, 90, 40, 12);
+    draw(lit && open ? "#fff3d4" : "#d9c6a2", u - 13, 102, 26, 9);
+  }
+  const goods = lit
+    ? ["#8a5a34", "#b0814e", "#6d4a33", "#7d6a4a"]
+    : ["#a9855f", "#b5ab8a", "#86685a", "#678389"];
+  for (let row = 0; row < 3 - (variant === 1 ? 1 : 0); row++) {
+    const y = 318 - row * 62;
+    draw(dark, 24, y, 208, 9);
+    for (let k = 0; k < 9; k++) {
+      const h = 14 + ((k * 7 + row * 5 + variant * 3) % 26);
+      draw(open || !lit ? goods[(k + row + variant) % 4] : "#201c1a", 30 + k * 22, y - h, 15, h);
+    }
+  }
+  draw(dark, 0, 330, 256, 54);
+  if (!lit) {
+    ctx.fillStyle = "#e4f0fa2e";
+    for (const [u, w] of [[30, 46], [124, 18]]) {
+      ctx.beginPath();
+      ctx.moveTo(u + 100, 0);
+      ctx.lineTo(u + 100 + w, 0);
+      ctx.lineTo(u + w, 384);
+      ctx.lineTo(u, 384);
+      ctx.fill();
+    }
+  }
+}
+
 export const surfaces = {
+  ...Object.fromEntries(
+    [0, 1, 2].flatMap((v) => [
+      ["glazing" + v, () => texture(256, 384, (ctx) => glazing(ctx, v, false))],
+      ["glazinglit" + v, () => texture(256, 384, (ctx) => glazing(ctx, v, true))],
+    ]),
+  ),
   roofDeck: () =>
     texture(512, 512, (ctx) => {
       // Bitumen courses, welded seams and patch repairs.

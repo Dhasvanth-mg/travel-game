@@ -47,10 +47,10 @@ export function cameraRig(camera, canvas) {
   }
   function hood(body, yaw, pitch) {
     camera.position
-      .set(0, 0.623, -1.005)
+      .set(0, 0.8, -0.88)
       .applyQuaternion(body.quaternion)
       .add(body.position);
-    camera.rotation.set(-0.12 + pitch, yaw, 0, "YXZ");
+    camera.rotation.set(-0.105 + pitch, yaw, 0, "YXZ");
     camera.quaternion.premultiply(body.quaternion);
   }
   // `pace` runs from 0 to 1 and pulls the chase camera down and in.

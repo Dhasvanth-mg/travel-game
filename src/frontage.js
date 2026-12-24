@@ -147,7 +147,7 @@ export function frontage(ox, oz, sample, slab, add) {
         0.08,
         2.7 - low,
         w - 0.14,
-        door ? 0x24333a : 0x344751,
+        "glazing" + ((j + (way % 3)) % 3),
       );
       panel(0.285, 2.21, offset, 0.04, 0.065, w - 0.1, trim);
       panel(0.29, 1.15, offset, 0.045, 2.4, 0.05, frame);

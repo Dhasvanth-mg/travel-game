@@ -123,6 +123,11 @@ function mount(scene, tile) {
                         emissive: 0xffffff,
                         emissiveIntensity: night.value,
                       }),
+                      ...(m.color.startsWith("photo:") && {
+                        emissiveMap: facadeTexture(m.color.split("|")[0]),
+                        emissive: 0x6b5338,
+                        emissiveIntensity: night.value,
+                      }),
                     }
                   : {
                       color: m.color,
