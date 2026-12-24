@@ -15,49 +15,59 @@ export function elevation(x, z) {
   // Past the surveyed square the ground stays level with its edge.
   return edge;
 }
+export const size = 100;
+export const divisions = 20;
 export function installGround(world, x, z, heights) {
-  const grid = Array.from({ length: 11 }, (_, i) =>
-    Array.from({ length: 11 }, (_, j) =>
+  const stride = heights ? Math.sqrt(heights.length / 3) : 11;
+  const step = size / (stride - 1);
+  const grid = Array.from({ length: stride }, (_, i) =>
+    Array.from({ length: stride }, (_, j) =>
       heights
-        ? heights[((10 - j) * 11 + i) * 3 + 1]
-        : elevation(x + i * 10, z + 100 - j * 10),
+        ? heights[((stride - 1 - j) * stride + i) * 3 + 1]
+        : elevation(x + i * step, z + size - j * step),
     ),
   );
   const body = new C.Body({
     material: world.defaultMaterial,
-    shape: new C.Heightfield(grid, { elementSize: 10 }),
-    position: new C.Vec3(x, 0, z + 100),
+    shape: new C.Heightfield(grid, { elementSize: step }),
+    position: new C.Vec3(x, 0, z + size),
   });
   body.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(body);
   return body;
 }
-export const size = 100;
-export function ground(x, z, sample = elevation) {
-  // Cannon splits each square from lower right to upper left.
-  const mesh = new T.PlaneGeometry(size, size, 10, 10)
+export function ground(x, z, sample = elevation, count = 10) {
+  const mesh = new T.PlaneGeometry(size, size, count, count)
     .rotateX(-Math.PI / 2)
     .translate(size / 2, 0, size / 2);
-  const p = mesh.attributes.position;
-  const indices = [];
-  for (let i = 0; i < p.count; i++) {
-    p.setY(i, sample(x + p.getX(i), z + p.getZ(i)));
-    if (i % 11 < 10 && i < 110)
-      indices.push(i, i + 11, i + 12, i, i + 12, i + 1);
-  }
+  const { position, normal } = mesh.attributes;
+  const indices = [],
+    stride = count + 1,
+    step = size / count;
+  // Reuse adjacent samples for central differences. Only the outer rim
+  // needs extra terrain queries, even with twice as many cells per side.
+  const padded = stride + 2,
+    heights = new Float64Array(padded * padded);
+  for (let j = 0; j < padded; j++)
+    for (let i = 0; i < padded; i++)
+      heights[j * padded + i] = sample(x + (i - 1) * step, z + (j - 1) * step);
+  const n = new T.Vector3();
+  for (let j = 0; j < stride; j++)
+    for (let i = 0; i < stride; i++) {
+      const k = j * stride + i,
+        h = (j + 1) * padded + i + 1;
+      position.setY(k, heights[h]);
+      n.set(
+        heights[h - 1] - heights[h + 1],
+        2 * step,
+        heights[h - padded] - heights[h + padded],
+      ).normalize();
+      normal.setXYZ(k, n.x, n.y, n.z);
+      // Use the same diagonal as Cannon's rotated height field.
+      if (i < count && j < count)
+        indices.push(k, k + stride, k + stride + 1, k, k + stride + 1, k + 1);
+    }
   mesh.setIndex(indices);
-  // Central differences keep lighting continuous across tile edges.
-  const n = mesh.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const u = x + p.getX(i),
-      v = z + p.getZ(i);
-    const normal = new T.Vector3(
-      sample(u - 10, v) - sample(u + 10, v),
-      20,
-      sample(u, v - 10) - sample(u, v + 10),
-    ).normalize();
-    n.setXYZ(i, ...normal);
-  }
   return mesh;
 }
 // Kerb to kerb, in metres: [two-way, one-way].
@@ -91,25 +101,32 @@ export function laneCount(profile = {}) {
     ? Math.max(2, Math.floor((width - 1) / 3.4))
     : 2 * Math.max(1, Math.floor((width - 1) / 6));
 }
+// Regional default where vector streets have no paint tags. Match deck
+// and ground paint on both sides of a bridge.
+export function yellowCentre(lat, lon) {
+  return lon >= -170 && lon <= -34 && lat >= -56 && lat <= 73;
+}
 export function pavement(
   segments,
   left,
   top,
   crossings = [],
   resolution = 1024,
+  yellow = true,
+  controls = [],
 ) {
   const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
   ctx.scale(resolution / size, resolution / size);
   const paths = new Map(),
-    roads = [],
-    nodes = new Map();
-  function within(x, z) {
+    dirt = new Map(),
+    roads = [];
+  function within(x, z, pad) {
     return (
-      x >= left - 12 &&
-      x <= left + size + 12 &&
-      z >= top - 12 &&
-      z <= top + size + 12
+      x >= left - pad &&
+      x <= left + size + pad &&
+      z >= top - pad &&
+      z <= top + size + pad
     );
   }
   for (const road of segments) {
@@ -125,24 +142,22 @@ export function pavement(
     const len = Math.hypot(u - x, v - z);
     if (len < 0.02) continue;
     roads.push(road);
-    if (!paths.has(width)) paths.set(width, new Path2D());
-    const path = paths.get(width);
+    const batch = profile?.unpaved ? dirt : paths;
+    if (!batch.has(width)) batch.set(width, new Path2D());
+    const path = batch.get(width);
     path.moveTo(x - left, z - top);
     path.lineTo(u - left, v - top);
-    for (const p of road.slice(0, 2)) {
-      const k = p.join(",");
-      if (!nodes.has(k)) nodes.set(k, []);
-      nodes.get(k).push({ width, dx: (u - x) / len, dz: (v - z) / len });
-    }
   }
   ctx.lineCap = "round";
-  function surface(extra, color) {
+  function surface(extra, color, batch = paths) {
     ctx.strokeStyle = color;
-    for (const [width, path] of paths) {
+    for (const [width, path] of batch) {
       ctx.lineWidth = width + extra;
       ctx.stroke(path);
     }
   }
+  surface(1.1, "#84735b99", dirt);
+  surface(0, "#99866a", dirt);
   surface(4, "#787870");
   surface(3.8, "#b1aca0");
   // Wider concrete frontage and curb parking observed on West College Avenue.
@@ -169,33 +184,37 @@ export function pavement(
   surface(0.26, "#303335");
   surface(0, "#595a5b");
   ctx.lineCap = "butt";
-  for (const [a, b, , level, profile] of roads) {
+  for (const [a, b, , , profile] of roads) {
     const width = roadWidth(profile);
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       len = Math.hypot(dx, dz);
-    function cut(p) {
-      let gap = 0;
-      for (const n of nodes.get(p.join(","))) {
-        if (Math.abs(dx * n.dz - dz * n.dx) > 0.4 * len)
-          gap = Math.max(gap, n.width / 2 + 0.85);
-      }
-      return gap;
-    }
-    const start = cut(a),
-      end = len - cut(b);
+    const {
+      distance = 0,
+      sign = 1,
+      start = 0,
+      end: gap = 0,
+      joinA = 0,
+      joinB = 0,
+    } = profile?.paint ?? {};
+    const end = len - gap;
     if (end <= start) continue;
     ctx.save();
     ctx.translate(a[0] - left, a[1] - top);
     ctx.rotate(Math.atan2(dz, dx));
     function mark(offset, color, thickness = 0.16, dashed = false) {
-      ctx.setLineDash(dashed ? [3.05, 6.1] : []);
-      ctx.lineDashOffset = start;
+      const from = start + (start === 0 ? joinA * offset : 0);
+      const to = end + (gap === 0 ? joinB * offset : 0);
+      if (to <= from) return;
+      const ratio = (to - from) / (end - start);
+      ctx.setLineDash(dashed ? [3.05 * ratio, 6.1 * ratio] : []);
+      ctx.lineDashOffset =
+        (((sign > 0 ? distance : 3.05 - distance) + start) % 9.15) * ratio;
       ctx.lineWidth = thickness;
       ctx.strokeStyle = color;
       ctx.beginPath();
-      ctx.moveTo(start, offset);
-      ctx.lineTo(end, offset);
+      ctx.moveTo(from, offset);
+      ctx.lineTo(to, offset);
       ctx.stroke();
     }
     const lanes = laneCount(profile);
@@ -207,28 +226,72 @@ export function pavement(
         mark(track, "#24232b10", 0.34);
       }
     }
+    if (profile?.unpaved) {
+      ctx.restore();
+      continue;
+    }
+    for (const side of [-1, 1]) {
+      mark(side * (width / 2 - 0.14), "#2e2c3040", 0.28);
+      mark(side * (width / 2 + 0.13), "#f4eed927", 0.14);
+    }
     if (width >= 6) {
-      const middle = !profile?.oneway && width >= 7;
-      if (middle) {
+      const middle = !profile?.oneway && width >= 7 && lanes % 2 === 0;
+      if (middle && yellow) {
         mark(-0.14, "#dba744", 0.13);
         mark(0.14, "#dba744", 0.13);
-      }
+      } else if (middle) mark(0, "#ebe8d9", 0.145, lanes === 2);
       for (let i = 1; i < lanes; i++)
         if (!middle || i !== lanes / 2)
           mark(span * (i - lanes / 2), "#ebe8d9", 0.145, true);
       for (const sign of [-1, 1])
         mark(sign * (width / 2 - 0.32), "#d3d0c2", 0.115);
     }
-    if (end - start > 20) {
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#3b3c3c";
-      ctx.beginPath();
-      ctx.arc(start + 6.2, 0.2 * width, 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#777470";
-      ctx.lineWidth = 0.066;
-      ctx.stroke();
-      for (let t = start + 9; t < end - 1; t += 22) {
+    // Space utility covers and gratings by distance along the road.
+    // Even the longest ground pieces are shorter than the spacing.
+    if (end - start > 1 && profile?.kind !== "motorway") {
+      const station = (period, phase) =>
+        start +
+        (((((phase - distance) * sign - start) % period) + period) % period);
+      // Reassure drivers of the travel direction on long one-way blocks.
+      const arrow = station(68, 22);
+      if (
+        profile?.oneway &&
+        !profile.radius &&
+        !profile.ramp &&
+        arrow > start + 1.6 &&
+        arrow < end - 1.6 &&
+        span > 2.45
+      ) {
+        ctx.fillStyle = "#e4e2cfda";
+        for (let i = 0; i < lanes; i++) {
+          const y = span * (i + 0.5 - lanes / 2);
+          ctx.beginPath();
+          for (const [u, v] of [
+            [-1.55, -0.12],
+            [0.26, -0.12],
+            [0.04, -0.5],
+            [1.5, 0],
+            [0.04, 0.5],
+            [0.26, 0.12],
+            [-1.55, 0.12],
+          ])
+            ctx.lineTo(arrow + u, y + v);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      const cover = station(57, 6.2);
+      if (cover > start + 0.45 && cover < end - 0.45) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#3b3c3c";
+        ctx.beginPath();
+        ctx.arc(cover, sign * 0.2 * width, 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#777470";
+        ctx.lineWidth = 0.066;
+        ctx.stroke();
+      }
+      for (let t = station(22, 9); t < end - 1; t += 22) {
         ctx.fillStyle = "#272726";
         ctx.fillRect(t, width / 2 - 0.32, 0.72, 0.27);
         ctx.fillStyle = "#615f5c";
@@ -238,22 +301,50 @@ export function pavement(
     }
     ctx.restore();
   }
-  for (const [x, z] of crossings) {
-    if (!within(x, z)) continue;
-    const hit = closest([x, z], roads);
-    if (!hit || hit.gap > 1.2) continue;
-    const [a, b, , , profile] = hit.segment;
-    const radius = roadWidth(profile) / 2;
+  for (const point of crossings) {
+    const [x, z, dx, dz, before, after] = point;
+    if (!within(x, z, 22)) continue;
+    const hit = before ? null : closest([x, z], roads);
+    if (!before && (!hit || hit.gap > 1.2)) continue;
+    const [a, b, , , profile] = hit?.segment ?? [];
+    const start = before ?? roadWidth(profile) / 2;
+    const end = after ?? start;
+    const [u, v] = hit?.position ?? point;
     ctx.save();
-    ctx.translate(hit.position[0] - left, hit.position[1] - top);
-    ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    ctx.translate(u - left, v - top);
+    ctx.rotate(
+      before ? Math.atan2(-dx, dz) : Math.atan2(b[1] - a[1], b[0] - a[0]),
+    );
     ctx.fillStyle = "#595a5b";
-    ctx.fillRect(-1.83, -radius, 3.66, 2 * radius);
+    ctx.fillRect(-1.83, -start, 3.66, start + end);
     ctx.fillStyle = "#e6e3d6";
-    for (let i = -radius + 0.24; i < radius - 0.25; i += 0.84)
+    for (let i = -start + 0.24; i < end - 0.35; i += 0.84)
       ctx.fillRect(-1.5, i, 3, 0.4);
     for (const sign of [-1, 1])
-      ctx.fillRect(sign * 1.6, -radius, 0.12, radius * 2);
+      ctx.fillRect(sign * 1.6, -start, 0.12, start + end);
+    ctx.restore();
+  }
+  for (const a of controls) {
+    if (a.type === "priority") continue;
+    const x = a.x - a.back * a.dx,
+      z = a.z - a.back * a.dz;
+    if (!within(x, z, 15)) continue;
+    const span = a.width / 2 - 0.25;
+    const from = a.oneway || a.side < 0 ? -span : 0.1;
+    const to = a.oneway || a.side > 0 ? span : -0.1;
+    ctx.save();
+    ctx.translate(x - left, z - top);
+    ctx.rotate(Math.atan2(a.dz, a.dx));
+    ctx.fillStyle = "#ece9dc";
+    if (a.type === "yield") {
+      for (let i = from + 0.3; i <= to - 0.2; i += 0.7) {
+        ctx.beginPath();
+        ctx.moveTo(0, i - 0.23);
+        ctx.lineTo(0, i + 0.23);
+        ctx.lineTo(-0.65, i);
+        ctx.fill();
+      }
+    } else ctx.fillRect(-0.28, from, 0.35, to - from);
     ctx.restore();
   }
   return canvas.transferToImageBitmap();

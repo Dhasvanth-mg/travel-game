@@ -268,7 +268,7 @@
       text-decoration: underline;
     }
     /* Developer readouts stay in the DOM but off the driving view. */
-    header small,
+    header > small,
     #stream[data-waiting="false"] {
       position: absolute;
       opacity: 0;
@@ -918,6 +918,43 @@
     #radio {overflow-wrap:anywhere}
     #onAir {font-size:13px;color:#ffe3a2;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     @media(max-width:610px){#radioPanel .settings{grid-template-columns:1fr}}
+    #indicators{position:absolute;right:0;top:-27px;color:#65ff9b;font-size:24px;text-shadow:0 0 9px #1a8644}
+    #regulation:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      text-shadow: none;
+      font: 650 14px/1.25 var(--display);
+    }
+    #limitSign {
+      display: grid;
+      place-items: center;
+      width: 45px;
+      height: 46px;
+      background: #faf9ed;
+      color: #101822;
+      border: 2px solid #17212b;
+      border-radius: 4px;
+      box-shadow: 0 0 0 2px #faf9ed, 0 2px 5px #0006;
+    }
+    #limitSign.metric {border-radius:50%;border:4px solid #c3302d}
+    #limitSign b {font-size:23px;line-height:1.05}
+    #limitSign span {font-size:10px;line-height:1;text-transform:uppercase}
+    #limitSign[hidden],#ruleInfo:empty,#infraction:empty {display:none}
+    #roadCue {
+      padding: 6px 10px;
+      color:#fff;
+      background:#101822df;
+      border-radius:5px;
+      line-height:1.35;
+    }
+    #roadCue:has(#ruleInfo:empty):has(#infraction:empty):has(#signSource:empty) {display:none}
+    #ruleInfo[data-state="red"], #infraction, #ruleInfo[data-state="stop"] {color:#ff9788}
+    #ruleInfo[data-state="green"] {color:#8cf6b0}
+    #ruleInfo[data-state="amber"],#ruleInfo[data-state="yield"] {color:#ffd27b}
+    #regulation small {display:block;font-size:11px;color:#d1dae0;font-weight:500}
+    @media(max-height:480px){#regulation:not([hidden]){margin-top:5px;font-size:12px}#limitSign{width:36px;height:36px}#limitSign b{font-size:18px}}
 </style>
   <div id="hud">
     <header>
@@ -927,6 +964,14 @@
       <div id="gps" hidden></div>
       <div id="onAir" hidden></div>
       <div id="stream">Generating district...</div>
+      <div id="regulation" hidden>
+        <div id="limitSign" hidden><b id="roadLimit"></b><span id="limitUnit"></span></div>
+        <div id="roadCue">
+          <div id="ruleInfo"></div>
+          <div id="infraction" role="status"></div>
+          <small id="signSource"></small>
+        </div>
+      </div>
     </header>
     <div id="controls">
       <button id="resume" hidden>Resume last drive</button>
@@ -945,6 +990,7 @@
       <button id="remaining" hidden title="Clear waypoint"></button>
     </div>
     <div id="instruments">
+      <div id="indicators" hidden aria-label="Turn indicators"></div>
       <div id="numbers">
         <span id="speed">0</span> km/h <span id="gear">D1</span>
       </div>
@@ -1088,6 +1134,12 @@
       </div>
     </section>
     <section>
+      <h2>Road rules</h2>
+      <div id="ruleRecord"></div>
+      <p>Brake with Space. Stop before the line on red. On amber, stop if you can do so safely. At a stop sign, hold still for one second near the line. Yield to pedestrians and crossing traffic. Stay within the posted speed and follow one-way signs.</p>
+      <p>Signal timing is simulated. Some controls and limits are estimated from the road layout. K saves this record and L restores it.</p>
+    </section>
+    <section>
       <h2>Controls</h2>
       <div id="bindings">
         <div>Drive or walk <kbd>W A S D</kbd></div>
@@ -1095,6 +1147,7 @@
         <div>Jump on foot <kbd>Space</kbd></div>
         <div>Crouch <kbd>Z</kbd></div>
         <div>Brake <kbd>Space</kbd></div>
+        <div>Signal <kbd>←</kbd> <kbd>→</kbd> · Hazards <kbd>↓</kbd></div>
         <div>Enter or exit <kbd>E</kbd></div>
         <div>Respawn <kbd>R</kbd></div>
         <div>Camera <kbd>C</kbd></div>
@@ -1113,6 +1166,7 @@
         <div>Start a trip <kbd>J</kbd></div>
         <div>Sound <kbd>V</kbd></div>
         <div>Traffic <kbd>B</kbd></div>
+        <div>Aerial camera <kbd>4</kbd></div>
         <div>Repair the car <kbd>U</kbd></div>
       </div>
       <p>Standard controller · Steer or walk with the left stick, look with the right. Use triggers to drive, A to brake or jump, X to enter or exit, Y for the camera, and bumpers to shift. Press the left stick to sprint. Hold B to crouch.</p>

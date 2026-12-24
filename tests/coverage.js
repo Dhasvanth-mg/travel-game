@@ -62,9 +62,41 @@ try {
         data.imagery,
         data.coverage,
         data.source,
+        data.signalHeads + " light heads",
         Object.fromEntries(requests),
       );
+      if (city === "Tokyo") {
+        assert(+data.signalHeads > 0, "Tokyo lights mounted before driving");
+        const guide = await page
+          .locator("#regulation")
+          .evaluate((e) => ({ ...e.dataset }));
+        console.log(city, guide);
+        assert(
+          ["green", "red", "amber"].includes(guide.state) &&
+            +guide.distance > 10,
+        );
+      }
       await page.screenshot({ path: "dist/world-" + city + ".png" });
+      await page.keyboard.press("4");
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: "dist/flight-" + city + ".png" });
+      await page.mouse.move(590, 340);
+      await page.mouse.wheel(0, 280);
+      await page.waitForTimeout(300);
+      await page.keyboard.press("k");
+      const aerial = await page.evaluate(() =>
+        JSON.parse(localStorage.district1),
+      );
+      assert(aerial.view.mode === 3 && aerial.view.height > 92);
+      if (city === "Paris") {
+        const { x, z } = aerial.car.position;
+        assert(
+          x > 155 && x < 200 && z < -12 && z > -30,
+          "arrival on the river crossing",
+        );
+        assert(aerial.car.clearance > 0.35 && aerial.car.clearance < 1);
+      }
+      await page.keyboard.press("4");
       await page.keyboard.press("m");
       await page.waitForFunction(
         () =>

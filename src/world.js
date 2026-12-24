@@ -4,6 +4,8 @@ import { setOrigin, away } from "./projection.js";
 import { landmarks } from "./landmarks.js";
 import { addBlock, addShops, facade, roof, commercial, region, farColor } from "./buildings.js";
 import { elevate } from "./profile.js";
+import { controlPlan } from "./controls.js";
+import { streetCrossings } from "./crossings.js";
 import { decks } from "./decks.js";
 import { scenery, groundCover } from "./scenery.js";
 import { coords } from "./projection.js";
@@ -16,7 +18,7 @@ import { streets } from "./geography.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import data from "../data/downtown.json" with { type: "json" };
-import { ground, elevation, pavement, size } from "./terrain";
+import { ground, elevation, pavement, size, divisions, yellowCentre } from "./terrain";
 const local = ([x, z]) => [
   -(x + 214) * 0.695 - (z + 123) * 0.719,
   (x + 214) * 0.719 - (z + 123) * 0.695,
@@ -28,6 +30,7 @@ const roads = data.roads.map(([a, b, ...info]) => [
   ...info,
 ]);
 const crossings = data.crossings.map(local);
+const markers = data.controls.map(([p,tag])=>[...local(p),tag]);
 const lots = new Map();
 const center = (values) => (Math.max(...values) + Math.min(...values)) / 2;
 export const keyAt = (x, z) =>
@@ -76,7 +79,9 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     add(new T.BoxGeometry(w, h, d).rotateY(a).translate(x - ox, y, z - oz), c);
     if (solid) box(x, y, z, w, h, d, a);
   }
-  const climate = region(...coords(x + 50, z + 50).reverse());
+  const [lon, lat] = coords(x + 50, z + 50);
+  const climate = region(lat, lon);
+  const yellow = yellowCentre(lat, lon);
   const outlines = [];
   const segments = [...(geo?.around ?? roads)];
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
@@ -377,7 +382,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     if (!far) furnish(lodge, slab);
   }
 
-  const spans = decks(near, sample, { x, z, size, add });
+  const spans = decks(near, sample, { x, z, size, add, yellow });
 
   const meshes = [];
   function pack(g, color, span) {
@@ -391,22 +396,31 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       color,
     });
   }
-  pack(ground(x, z, sample), null);
+  pack(ground(x, z, sample, divisions), null);
   for (const [color, list] of batches) pack(mergeGeometries(list), color);
   for (const [color, list] of kept) pack(mergeGeometries(list), color, true);
+  const streetsHere = far
+    ? []
+    : shaped.roads.filter(
+        ([[a, b], [c, d]]) =>
+          Math.max(a, c) >= x - 55 && Math.min(a, c) <= x + size + 55 &&
+          Math.max(b, d) >= z - 55 && Math.min(b, d) <= z + size + 55,
+      );
+  const stripes = far ? [] : geo ? streetCrossings(geo.paths, streetsHere) : away ? [] : crossings;
+  const controls = controlPlan(streetsHere, away ? [] : markers, stripes, lat, lon);
   const map = {
+    controls: controls.filter(
+      ({ x: u, z: v }) => u >= x && u < x + size && v >= z && v < z + size,
+    ),
     walks: far
       ? []
       : segments
           .filter((r) => !r[4]?.bridge && !r[4]?.tunnel)
           .map((r) => clipRoad(r, x, z, size))
           .filter(Boolean),
-    crossings:
-      away || far
-        ? []
-        : crossings.filter(
-            ([u, v]) => u >= x && u < x + size && v >= z && v < z + size,
-          ),
+    crossings: stripes.filter(
+      ([u, v]) => u >= x && u < x + size && v >= z && v < z + size,
+    ),
     outlines,
     under,
     roads: near.map((road) => clipRoad(road, x, z, size)).filter(Boolean),
@@ -424,8 +438,10 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       near.filter((r) => !r[4].deck),
       x,
       z,
-      away || far ? [] : crossings,
+      stripes,
       far ? 256 : 1024,
+      yellow,
+      controls,
     ),
     ...groundCover(geo?.areas ?? [], x, z, size),
   };

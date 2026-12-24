@@ -50,6 +50,14 @@ assert(over.roads.some((r) => r[4].deck && r[4].bridge));
 const ramp = at(over.roads, -60, 0, () => true)[0];
 assert(ramp > 12 && ramp < deck, "approach climbs " + ramp);
 
+const river = elevate(
+  [road([0, 0], [160, 0], 1, { bridge: true, kind: "service", oneway: true })],
+  flat,
+);
+assert(
+  river.roads.length >= 8 && river.roads.every((r) => r[4].deck && r[4].oneway),
+);
+
 // An underpass: a short tunnel beneath a road.
 const below = elevate(
   [
@@ -93,4 +101,53 @@ for (const x of [-80, -20, 0, 33])
 const hill = smoother((i, j) => i * 2 + (i === 20 && j === 20 ? 40 : 0));
 assert(Math.abs(hill(20, 20) - 40) < 0.01, "spike gone " + hill(20, 20));
 assert(Math.abs(hill(33, 7) - 66) < 0.01, "slope kept");
+const ditch = smoother((i, j) => i * 2 - (i === 20 && j === 20 ? 40 : 0));
+assert(Math.abs(ditch(20, 20) - 40) < 0.01, "a single sunken pixel is filled");
+
+const covered = [
+  road([-120, 0], [-15, 0]),
+  road([-15, 0], [15, 0], -1, { tunnel: true }),
+  road([15, 0], [120, 0]),
+];
+for (const extra of [[], [road([0, -40], [0, 40], 1, { bridge: true })]]) {
+  const street = elevate([...covered, ...extra], flat);
+  assert(street.roads.some((r) => r[4].tunnel));
+  assert(
+    street.roads
+      .filter((r) => !r[4].bridge)
+      .every((r) => r[4].h.every((h) => Math.abs(h - 10) < 0.01)),
+    "no false cutting or doubled clearance",
+  );
+}
+const path = [-110, -37, -8, -7, 2, 6, 46, 110];
+const chain = path.slice(1).map((x, i) => road([path[i], 0], [x, 0]));
+const incline = elevate(chain, (x) => x * 0.07);
+for (const [a, b, , , p] of incline.roads) {
+  assert(
+    Math.abs(p.h[0] - a[0] * 0.07) < 1e-6 &&
+      Math.abs(p.h[1] - b[0] * 0.07) < 1e-6,
+    "uneven sampling preserves a steady grade",
+  );
+  assert(!p.deck);
+}
+const rough = elevate(
+  chain,
+  (x) => 8 * Math.sin(x / 9) - 10 * Math.exp(-(x * x) / 55),
+);
+assert(
+  grade(rough.roads) <= 0.115001,
+  "the final surface respects the road class",
+);
+assert(
+  rough.roads.every((r) => !r[4].deck),
+  "no guard rails on a natural hill",
+);
+
+const parallel = elevate([...overpass, road([22, -100], [22, 100])], flat);
+for (let z = -70; z <= 70; z++) {
+  assert(
+    Math.abs(parallel.terrain(22, z) - 10) < 0.05,
+    "nearby ground lane stays below elevated span",
+  );
+}
 console.log("road profile ok");

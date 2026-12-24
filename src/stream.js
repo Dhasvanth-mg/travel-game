@@ -10,7 +10,7 @@ import { facadeTexture, windowGlow } from "./facade.js";
 import { inventory, clearCache } from "./cache.js";
 import { frame } from "./teleport.js";
 import * as T from "three";
-import { installGround, size } from "./terrain";
+import { installGround, size, divisions } from "./terrain";
 import { box, slab, world, GROUND } from "./physics";
 const night = { value: 0 };
 // Concrete and rails under raised road stay visible under Google's buildings.
@@ -252,9 +252,9 @@ export function district(scene) {
         if (!neighbor) continue;
         // The shared strip is an edge for cardinal neighbors and a single
         // corner otherwise.
-        for (let n = 0; n <= (a && b ? 0 : 10); n++) {
-          const x = i * size + (a ? Math.max(0, a) * size : n * 10);
-          const z = j * size + (b ? Math.max(0, b) * size : n * 10);
+        for (let n = 0; n <= (a && b ? 0 : divisions); n++) {
+          const x = i * size + (a ? Math.max(0, a) * size : (n * size) / divisions);
+          const z = j * size + (b ? Math.max(0, b) * size : (n * size) / divisions);
           anchors.push([x, z, neighbor.height(x, z)]);
         }
       }

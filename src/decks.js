@@ -24,7 +24,7 @@ function mesh(corners, faces, uvs) {
   return g;
 }
 
-export function decks(roads, terrain, { x, z, size, add }) {
+export function decks(roads, terrain, { x, z, size, add, yellow = true }) {
   const bodies = [];
   const near = roads.filter(
     ([[a, b], [c, d]]) =>
@@ -34,7 +34,7 @@ export function decks(roads, terrain, { x, z, size, add }) {
       Math.min(b, d) <= z + size + 30,
   );
   // Collision boxes: centre, size, heading and slope.
-  const solid = (a, b, ha, hb, width, thick, drop) => {
+  const solid = (a, b, ha, hb, width, thick, drop, pad = 0.15) => {
     const flat = Math.hypot(b[0] - a[0], b[1] - a[1]);
     bodies.push([
       (a[0] + b[0]) / 2,
@@ -42,7 +42,7 @@ export function decks(roads, terrain, { x, z, size, add }) {
       (a[1] + b[1]) / 2,
       width,
       thick,
-      Math.hypot(flat, hb - ha) + 0.3,
+      Math.hypot(flat, hb - ha) + 2 * pad,
       Math.atan2(b[0] - a[0], b[1] - a[1]),
       -Math.atan2(hb - ha, flat),
     ]);
@@ -62,41 +62,58 @@ export function decks(roads, terrain, { x, z, size, add }) {
       hm = (ha + hb) / 2;
     const road_ = roadWidth(profile),
       half = road_ / 2 + SHOULDER;
-    // Overlap neighbours a little so bends leave no cracks.
-    const lap = 0.35,
-      rise = ((hb - ha) / length) * lap;
+    const {
+      joinA = 0,
+      joinB = 0,
+      distance = 0,
+      sign = 1,
+    } = profile.paint ?? {};
+    // A common cross-section at each joint avoids triangular gaps and
+    // overlap on bends. Match both rail ends to the same section.
     const ends = [
-      [a[0] - dx * lap, ha - rise, a[1] - dz * lap],
-      [b[0] + dx * lap, hb + rise, b[1] + dz * lap],
+      [a[0], ha, a[1]],
+      [b[0], hb, b[1]],
     ];
     const edge = (end, side, y = 0) => {
-      const [u, h, v] = ends[end];
-      return [u + dz * side * half - x, h + y, v - dx * side * half - z];
+      const [u, h, v] = ends[end],
+        off = side * half;
+      const along = -(end ? joinB : joinA) * off;
+      return [
+        u + dz * off + dx * along - x,
+        h + y,
+        v - dx * off + dz * along - z,
+      ];
     };
-    const v = length / 12;
+    const start = (distance % 9.15) / 9.15;
+    const v = start + (sign * length) / 9.15;
     add(
       mesh(
-        [edge(0, 1, 0.03), edge(0, -1, 0.03), edge(1, -1, 0.03), edge(1, 1, 0.03)],
+        [
+          edge(0, 1, 0.03),
+          edge(0, -1, 0.03),
+          edge(1, -1, 0.03),
+          edge(1, 1, 0.03),
+        ],
         [[0, 1, 2, 3]],
         [
           [
-            [0, 0],
-            [1, 0],
+            [0, start],
+            [1, start],
             [1, v],
             [0, v],
           ],
         ],
       ),
       "road|" +
-        [laneCount(profile), +!!profile.oneway, road_.toFixed(1)].join("|"),
+        [laneCount(profile), +!!profile.oneway, road_.toFixed(1), +yellow].join(
+          "|",
+        ),
     );
     // A low ramp with nothing beneath is filled in; a high one is a slab.
     const depth = (end) => {
       const [u, h, w] = ends[end];
       const gap = h - terrain(u, w);
-      return !profile.bridge && gap < 3.5
-        ? Math.max(THICK, gap + 0.4)
-        : THICK;
+      return !profile.bridge && gap < 3.5 ? Math.max(THICK, gap + 0.4) : THICK;
     };
     const da = depth(0),
       db = depth(1);
@@ -122,16 +139,18 @@ export function decks(roads, terrain, { x, z, size, add }) {
       ),
       CONCRETE,
     );
-    solid(a, b, ha, hb, half * 2, THICK, -THICK / 2);
+    // Cover the outside wedge of the bend for wheel rays as well.
+    const pad = 0.08 + half * Math.max(Math.abs(joinA), Math.abs(joinB));
+    solid(a, b, ha, hb, half * 2, THICK, -THICK / 2, pad);
 
     // Guard rails, left open wherever another road joins at this height.
     for (const side of [-1, 1]) {
       const off = side * (half - 0.15);
       // Where the rail is at `t` along the piece.
-      const at = (t) => [
-        a[0] + (b[0] - a[0]) * t + dz * off,
-        a[1] + (b[1] - a[1]) * t - dx * off,
-      ];
+      const at = (t) => {
+        const along = t * length - off * (joinA + (joinB - joinA) * t);
+        return [a[0] + dx * along + dz * off, a[1] + dz * along - dx * off];
+      };
       const joined = (t) =>
         near.some((other) => {
           if (other === road) return false;
@@ -159,11 +178,12 @@ export function decks(roads, terrain, { x, z, size, add }) {
       function rail(start, end, s, e) {
         const low = ha + (hb - ha) * s,
           high = ha + (hb - ha) * e,
-          run = length * (e - s);
+          run = Math.hypot(end[0] - start[0], end[1] - start[1]);
+        if (run < 0.04) return;
         add(
           new T.BoxGeometry(0.24, 0.9, Math.hypot(run, high - low))
             .rotateX(-Math.atan2(high - low, run))
-            .rotateY(Math.atan2(dx, dz))
+            .rotateY(Math.atan2(end[0] - start[0], end[1] - start[1]))
             .translate(
               (start[0] + end[0]) / 2 - x,
               (low + high) / 2 + 0.45,
@@ -177,7 +197,10 @@ export function decks(roads, terrain, { x, z, size, add }) {
 
     // Pillars under the higher spans, never standing in a road below.
     const floor = terrain(mx, mz);
-    if (hm - floor > 3.2 && Math.abs(Math.round(mx / 14 + mz / 14)) % 2 === 0) {
+    if (
+      hm - floor > 3.2 &&
+      Math.floor(distance / 28) !== Math.floor((distance + length * sign) / 28)
+    ) {
       const blocked = near.some(([c, d, , , p]) => {
         const hit = closest([mx, mz], [[c, d]]);
         return (

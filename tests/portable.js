@@ -21,6 +21,11 @@ try {
     p.waitForSelector('#stream[data-ready="true"]', { timeout: 30000 });
   await p.goto(pathToFileURL(process.argv[2]).href);
   await ready();
+  await p.waitForSelector('#regulation[data-limit="40.2"]');
+  assert(Number(await p.getAttribute("#stream", "data-signal-heads")) > 0);
+  await p.keyboard.press("ArrowRight");
+  await p.waitForSelector('#indicators[data-side="1"]');
+  await p.keyboard.press("ArrowRight");
   await p.keyboard.press("m");
   await p.waitForSelector("#sheet[data-scale]");
   assert.equal(await p.locator("#presets button").count(), 5);

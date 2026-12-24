@@ -139,21 +139,20 @@ export function paths(tiles, focus) {
       );
     }
   }
-  for (const [x, z] of tiles.flatMap((t) => t.crossings ?? [])) {
+  for (const point of tiles.flatMap((t) => t.crossings ?? [])) {
+    const [x,z]=point;
     if (distance(x, z) > 100) continue;
     const road = closest([x, z], roads);
     if (!road || road.gap > 1) continue;
-    const [a, b, , , profile] = road.segment;
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const dx = (b[1] - a[1]) / length,
-      dz = (a[0] - b[0]) / length;
-    const span = roadWidth(profile) / 2 + 1;
-    add(x - dx * span, z - dz * span, dx, dz, span * 2, true);
+    const [a,b,,,profile]=road.segment;
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const [,,dx=(b[1]-a[1])/length,dz=(a[0]-b[0])/length,before=roadWidth(profile)/2,after=before]=point;
+    add(x-dx*(before+1),z-dz*(before+1),dx,dz,before+after+2,true);
   }
   return results.sort((a, b) => a.rank - b.rank);
 }
 
-export function people(scene, stream) {
+export function people(scene, stream, rules) {
   const crowd = new Map(),
     density = document.getElementById("population");
   const coats = [0x254758, 0x943e29, 0xb09364, 0x3c6353, 0x536287, 0x383a42];
@@ -435,6 +434,7 @@ export function people(scene, stream) {
         z = p.z + p.dz * p.at;
       if (p.crossing && (p.at === 0 || p.at === p.length)) {
         const traffic = [player, ...cars];
+        if(rules && !rules.canCross(p))p.wait=Math.max(p.wait,0.4);
         if (
           traffic.some(
             (c) =>

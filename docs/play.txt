@@ -6,8 +6,14 @@ Keep the files together. No server is required.
 
 You start on West College Avenue in State College, Pennsylvania.
 W accelerates, S brakes and reverses, A and D steer, and Space brakes.
-C changes the camera. Use M for the full map. Drag to pan and scroll to
+C changes the camera. Press 4 for aerial view. Use M for the full map. Drag to pan and scroll to
 zoom. Click a destination for a waypoint. Teleport reloads in live mode.
+
+Left and Right arrows signal a turn. Down toggles hazard lights.
+Watch the speed limit and approaching light under the street name.
+Stop before the line at red. Hold a full stop for one second at stop
+signs and yield to pedestrians and crossing traffic. Escape shows your
+violations. Signals are simulated. Some controls and limits are estimated.
 
 Press I to visit the garage. Choose a load and press O while stopped to
 start a delivery. Stop within 9 m of the marker and press O to unload.

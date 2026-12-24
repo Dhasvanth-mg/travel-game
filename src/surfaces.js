@@ -2,11 +2,11 @@ import * as T from "three";
 import { keepStreet } from "./hybrid.js";
 
 // Road surface for bridges and ramps, matching the paint on the ground. One
-// repeat covers 12 metres of road.
+// repeat covers a 3.05 m dash and a 6.1 m gap.
 const roads = new Map();
 export function roadSurface(key) {
   if (roads.has(key)) return roads.get(key);
-  const [, lanes, oneway, width] = key.split("|").map(Number);
+  const [, lanes, oneway, width, yellow=1] = key.split("|").map(Number);
   const full = width + 1.4;
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -20,19 +20,26 @@ export function roadSurface(key) {
   const line = (offset, color, thick, dashed) => {
     ctx.fillStyle = color;
     const u = (full / 2 + offset - thick / 2) * scale;
-    for (let v = 0; v < 512; v += dashed ? 384 : 512)
-      ctx.fillRect(u, v, thick * scale, dashed ? 130 : 512);
+    ctx.fillRect(u,0,thick*scale,dashed?512/3:512);
   };
+  for(let i=0;i<lanes;i++)
+    for(const side of [-1,1]){
+      const track=(width-1)/lanes*(i+0.5-lanes/2)+side*0.81;
+      line(track,"#1f1c2116",0.65,false);
+      line(track,"#24232b10",0.34,false);
+    }
   for (const side of [-1, 1])
     line(side * (width / 2 - 0.32), "#d3d0c2", 0.13, false);
-  const middle = !oneway && width >= 7;
-  if (middle)
+  const middle = !oneway && width >= 7 && lanes%2===0;
+  if (middle && yellow)
     for (const side of [-1, 1]) line(side * 0.14, "#dba744", 0.13, false);
+  else if(middle)line(0,"#ebe8d9",0.145,lanes===2);
   for (let i = 1; i < lanes; i++)
     if (!middle || i !== lanes / 2)
       line(((width - 1) / lanes) * (i - lanes / 2), "#ebe8d9", 0.145, true);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
+  map.flipY=false;
   map.wrapT = T.RepeatWrapping;
   map.anisotropy = 16;
   roads.set(key, map);

@@ -90,6 +90,7 @@ async function read(i, j, online) {
         names.set(Math.floor(f.id / 10), f.properties.name);
     }
   const roads = [],
+    paths = [],
     blocks = [],
     areas = [];
   const world = (p, feature) =>
@@ -101,7 +102,17 @@ async function read(i, j, online) {
   };
   features("transportation", (feature) => {
     const props = feature.properties;
-    if (feature.type !== 2 || !DRIVABLE.includes(props.class)) return;
+    if (feature.type !== 2) return;
+    // Surface paths can reveal a pedestrian crossing. Do not treat subway
+    // passages, indoor corridors or bridges as walks at street level.
+    const walk =
+      props.class === "path" &&
+      (props.subclass === "footway" || props.subclass === "pedestrian") &&
+      !props.indoor &&
+      !props.brunnel &&
+      !Number(props.layer) &&
+      !Number(props.level);
+    if (!walk && !DRIVABLE.includes(props.class)) return;
     for (const line of feature.loadGeometry())
       for (let k = 1; k < line.length; k++) {
         // Neighbouring tiles overlap. Cutting at the tile edge makes their
@@ -109,12 +120,17 @@ async function read(i, j, online) {
         const cut = clipTile(line[k - 1], line[k], feature.extent);
         if (!cut) continue;
         const pts = cut.map((p) => world(p, feature));
+        if (walk) {
+          paths.push(pts);
+          continue;
+        }
         roads.push([
           ...(Number(props.oneway) === -1 ? [pts[1], pts[0]] : pts),
           props.name ?? names.get(Math.floor(feature.id / 10)),
           Number(props.layer) || 0,
           {
             kind: props.class,
+            unpaved: props.surface === "unpaved",
             lanes: Number(props.lanes) || null,
             oneway: Math.abs(Number(props.oneway)) === 1,
             bridge: props.brunnel === "bridge",
@@ -170,12 +186,7 @@ async function read(i, j, online) {
     areas.push({
       kind,
       rings,
-      box: [
-        Math.min(...xs),
-        Math.min(...zs),
-        Math.max(...xs),
-        Math.max(...zs),
-      ],
+      box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)],
     });
   };
   features("landcover", (f) => area(f, COVER[f.properties.class]));
@@ -184,7 +195,7 @@ async function read(i, j, online) {
   // Water is painted last so that nothing covers it.
   features("water", (f) => area(f, "water"));
   if (!stored) await remember(id, bytes);
-  const result = { roads, blocks, areas };
+  const result = { roads, blocks, areas, paths };
   cache.set(key, result);
   if (cache.size > 16) cache.delete(cache.keys().next().value);
   return result;
@@ -274,14 +285,17 @@ export async function streets(x, z, online, margin = 12) {
         requests.push(read(i, j, online));
     const tiles = await Promise.all(requests);
     if (tiles.some((t) => !t)) return null;
-    const within = (reach) => ([[a, b], [c, d]]) =>
-      Math.max(a, c) >= x - reach &&
-      Math.min(a, c) <= x + 100 + reach &&
-      Math.max(b, d) >= z - reach &&
-      Math.min(b, d) <= z + 100 + reach;
+    const within =
+      (reach) =>
+      ([[a, b], [c, d]]) =>
+        Math.max(a, c) >= x - reach &&
+        Math.min(a, c) <= x + 100 + reach &&
+        Math.max(b, d) >= z - reach &&
+        Math.min(b, d) <= z + 100 + reach;
     const around = tiles.flatMap((t) => t.roads.filter(within(margin)));
     return {
       around,
+      paths: tiles.flatMap((t) => t.paths.filter(within(45))),
       // Neighbouring buildings too, so that nothing is planted inside one.
       footprints: tiles.flatMap((t) =>
         t.blocks.filter(

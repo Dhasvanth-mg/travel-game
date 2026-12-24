@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 root = ET.parse("region.osm")
 origin = (-77.8595, 40.793)
 nodes = {}
+controls = []
 trees, lamps, ways, crossings = [], [], [], []
 roads, blocks, floors = [], [], []
 
@@ -20,6 +21,8 @@ for node in root.findall("node"):
     point = [east, south]
     nodes[node.get("id")] = point
     props = tags(node)
+    if props.get("highway") in ("traffic_signals", "stop", "give_way"):
+        controls.append([point, props["highway"]])
     if props.get("highway") == "crossing":
         crossings.append(point)
     if props.get("natural") == "tree":
@@ -49,6 +52,9 @@ for way in root.findall("way"):
                     "oneway": direction in ("yes", "1", "true", "-1"),
                     "lanes": int(lanes) if lanes.isdecimal() else None,
                 }
+                speed = props.get("maxspeed", "")
+                if speed.endswith(" mph") and speed[:-4].isdecimal():
+                    profile["mph"] = int(speed[:-4])
                 level = props.get("layer", "0")
                 roads.append([a, b, props.get("name", ""),
                               int(level) if level.lstrip("-").isdecimal() else 0, profile])
@@ -56,6 +62,6 @@ for way in root.findall("way"):
 print(len(roads), "segments,", len(blocks), "buildings,", sum(map(bool, floors)),
       "known floor counts,", len(trees), "trees,", len(lamps), "lamps")
 Path("data/downtown.json").write_text(json.dumps(dict(
-    origin=origin, roads=roads, blocks=blocks, floors=floors, trees=trees, lamps=lamps, ways=ways, crossings=crossings
+    origin=origin, roads=roads, blocks=blocks, floors=floors, trees=trees, lamps=lamps, ways=ways, crossings=crossings, controls=controls
 )), encoding="utf8")
 
