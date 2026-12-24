@@ -918,6 +918,16 @@
     #radio {overflow-wrap:anywhere}
     #onAir {font-size:13px;color:#ffe3a2;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     @media(max-width:610px){#radioPanel .settings{grid-template-columns:1fr}}
+    #pursuit:not([hidden]),#call:not([hidden]) {position:absolute;right:var(--pad);top:76px;display:grid;gap:3px;
+      border-top:3px solid transparent;border-image:linear-gradient(90deg,#fa454d 50%,#578dff 50%) 1;
+      background:#0a141fea;padding:9px 14px;line-height:1.3;text-align:right;font-size:14px}
+    #pursuit span,#call span {font-size:12px;color:#dae5f7}
+    #pursuit[data-mode=search] b {color:#9adaff}
+    #wheelButtons:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+    #wheelButtons button{padding:6px 10px;background:#25404d;color:white;border-radius:4px}
+    #wheelRaw{font:12px monospace;word-spacing:3px;color:var(--muted);margin:8px 0}
+    .settings meter{width:100%;height:16px}
+    #drift{position:absolute;right:var(--pad);bottom:185px;color:#ffd171;font:italic 750 24px var(--display);text-shadow:0 1px 6px #131921}
     #indicators{position:absolute;right:0;top:-27px;color:#65ff9b;font-size:24px;text-shadow:0 0 9px #1a8644}
     #regulation:not([hidden]) {
       display: flex;
@@ -979,6 +989,8 @@
       <button id="openMap">Map <kbd>M</kbd></button>
       <button id="pause">Menu <kbd>Esc</kbd></button>
     </div>
+    <div id="call" hidden><b></b><span></span></div>
+    <div id="pursuit" hidden><b></b><span></span></div>
     <div id="map">
       <canvas
         id="plan"
@@ -989,6 +1001,7 @@
       ></canvas>
       <button id="remaining" hidden title="Clear waypoint"></button>
     </div>
+    <div id="drift" hidden></div>
     <div id="instruments">
       <div id="indicators" hidden aria-label="Turn indicators"></div>
       <div id="numbers">
@@ -1046,6 +1059,8 @@
       </form>
       <div id="presets">
         <button type="button" data-at="40.81222,-77.85611">Beaver Stadium</button>
+        <button type="button" data-field data-at="40.850796,-77.849847">SCE Airport</button>
+        <button type="button" data-field data-at="40.844522,-77.857106">Runway 06</button>
         <button type="button" data-at="40.79412,-77.86205">Downtown</button>
         <button type="button" data-at="40.75800,-73.98550">Times Square</button>
         <button type="button" data-at="48.85837,2.29448">Eiffel Tower</button>
@@ -1136,8 +1151,32 @@
     <section>
       <h2>Road rules</h2>
       <div id="ruleRecord"></div>
+      <p><label><input type="checkbox" id="policeEnabled" checked> Police pursuits</label> · <span id="patrolLog"></span></p>
+      <p>Cop mode <kbd>6</kbd> · <span id="shiftStats"></span></p>
+      <p>Follow the orange marker. With lights and siren on (7), stay within 25 m for 3 seconds. Stop nearby for 2 seconds to detain the driver. Fleeing drivers require 6 seconds within 18 m. Block the lane ahead and bring both cars to a stop for a takedown. A new call follows automatically. Press 6 again to end your shift.</p>
+      <p>Two violations in 40 seconds or driving 25 km/h over the limit for 3 seconds calls a patrol. Press 5 for practice. Hold ↑ to look behind. Stop for 3 seconds near the unit or stay over 100 m ahead for 6 seconds to escape.</p>
       <p>Brake with Space. Stop before the line on red. On amber, stop if you can do so safely. At a stop sign, hold still for one second near the line. Yield to pedestrians and crossing traffic. Stay within the posted speed and follow one-way signs.</p>
       <p>Signal timing is simulated. Some controls and limits are estimated from the road layout. K saves this record and L restores it.</p>
+    </section>
+    <section>
+      <h2>Drifting</h2>
+      <div id="driftStats"></div>
+      <p>Turn at speed and briefly hold Shift or the gamepad B button to lock the rear wheels. Release and countersteer to bank points. A spin or crash loses the current slide.</p>
+    </section>
+    <section>
+      <h2>Racing wheel</h2>
+      <div class="settings"><label>Device<select id="wheelSource"><option value="">Keyboard / gamepad</option></select></label>
+      <label>Steering dead zone (%)<input id="deadZone" type="range" min="0" max="18" value="3"></label></div>
+      <p id="wheelPrompt" role="status"></p>
+      <div class="row toolstrip"><button class="action" id="wheelNext">Calibrate</button><button id="wheelClear">Cancel / reset</button></div>
+      <div id="wheelRaw"></div>
+      <div class="settings">
+        <label>Steering<meter id="wheelTurn" min="-1" max="1" value="0"></meter></label>
+        <label>Accelerator<meter id="wheelGas" min="-1" max="1" value="0"></meter></label>
+        <label>Brake<meter id="wheelBrake" min="0" max="1" value="0"></meter></label>
+      </div>
+      <div id="wheelButtons" hidden></div>
+      <p>Use the wheel in driving mode. Release both pedals to enable throttle. For reverse, bind a button and hold it while accelerating. Paddles use the sequential gearbox in the garage.</p>
     </section>
     <section>
       <h2>Controls</h2>
@@ -1147,6 +1186,7 @@
         <div>Jump on foot <kbd>Space</kbd></div>
         <div>Crouch <kbd>Z</kbd></div>
         <div>Brake <kbd>Space</kbd></div>
+        <div>Chase <kbd>5</kbd> · Look back <kbd>↑</kbd></div>
         <div>Signal <kbd>←</kbd> <kbd>→</kbd> · Hazards <kbd>↓</kbd></div>
         <div>Enter or exit <kbd>E</kbd></div>
         <div>Respawn <kbd>R</kbd></div>

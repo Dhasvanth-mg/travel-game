@@ -1,3 +1,7 @@
+import { siteArrival, alongStrip } from "./airfield.js";
+import { drift } from "./drift.js";
+import { duty } from "./duty.js";
+import { patrol } from "./patrol.js";
 import { indicators } from "./indicators.js";
 import { approachLane } from "./controls.js";
 import { roadSigns } from "./road-signs.js";
@@ -70,6 +74,7 @@ if (landing) {
 }
 const stream = district(terrainRoot);
 const rules = roadRules(stream);
+const police = patrol(scene, stream);
 const signs = roadSigns(scene, stream, rules);
 const guidance = rulePanel();
 const signals = indicators();
@@ -81,6 +86,7 @@ let thirdPerson = false;
 stream(car.position);
 const { body, windows, wheels, lights } = vehicle();
 // Before the cockpit goes in, so that only the bodywork can be dented.
+const slides = drift(scene, car, rig);
 const harm = damage(scene, body, wear);
 const dashboard = cockpit(body);
 scene.add(body, ...wheels);
@@ -139,6 +145,7 @@ const others = traffic(scene, stream, {
       Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
     ),
 });
+const shiftDuty = duty(scene, body, others);
 const trip = trips(stream, plan, message, audioFx.chime, payload);
 const shop = garage(renderer, scene);
 el("garageBack").addEventListener("click", () => menu.close());
@@ -171,6 +178,8 @@ const replay = playback({
   lights,
   signs,
   rules,
+  police,
+  shiftDuty,
 });
 const struck = new WeakMap();
 car.addEventListener("collide", ({ body: other, contact }) => {
@@ -184,6 +193,7 @@ car.addEventListener("collide", ({ body: other, contact }) => {
   const now = performance.now();
   if (now - (struck.get(other) ?? -1000) < 300) return;
   struck.set(other, now);
+  if (speed > 2) slides.crash();
   audioFx.impact(speed);
   const turn = car.quaternion.inverse();
   const severity = harm.hit(
@@ -222,6 +232,19 @@ el("pause").onclick = () => {
         .map(([name, count]) => name + " × " + count)
         .join(" · ")
     : "No violations recorded this drive";
+  const chase = police.state();
+  el("patrolLog").textContent =
+    chase.stops + " stops · " + chase.escapes + " escapes";
+  el("shiftStats").textContent =
+    shiftDuty.state().stopped +
+    " detained · " +
+    shiftDuty.state().lost +
+    " lost · " +
+    shiftDuty.state().takedowns +
+    " takedowns";
+  const driftStats = slides.snapshot();
+  el("driftStats").textContent =
+    driftStats.total + " pts · Best slide " + driftStats.best;
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
@@ -257,9 +280,14 @@ function restore(s) {
   shop.restore(s.setup);
   trip.restore(s.trip);
   rules.restore(s.rules);
+  police.restore(s.police, s.rules?.total);
   signals.select(0);
   replay.clear();
   harm.restore(s.damage);
+  slides.restore(s.drift);
+  drive.handbrake = false;
+  drive.slide = 0;
+  shiftDuty.restore(s.duty);
   others.clear();
   nextFix = 0;
   pendingHeight = s;
@@ -299,6 +327,8 @@ const snapshot = () =>
     population: el("population").value,
     trafficClock: trafficClock.value,
     rules: rules.snapshot(),
+    police: police.snapshot(),
+    duty: shiftDuty.snapshot(),
     pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
@@ -312,6 +342,7 @@ const snapshot = () =>
     car: state(car),
     foot: state(foot),
     drive,
+    drift: slides.snapshot(),
   });
 let nextFix = 0,
   nextReport = 0,
@@ -359,6 +390,16 @@ onkeydown = (e) => {
   if (!walking && ["arrowleft", "arrowright", "arrowdown"].includes(k)) {
     e.preventDefault();
     signals.select(k === "arrowleft" ? -1 : k === "arrowright" ? 1 : 2);
+  }
+  if (k === "6" && !walking) {
+    police.cancel(rules.snapshot().total);
+    shiftDuty.toggle();
+    if (!shiftDuty.state().active) message("Off duty");
+  }
+  if (k === "7") shiftDuty.beacon();
+  if (k === "5" && !walking) {
+    if (shiftDuty.state().active) shiftDuty.toggle();
+    police.begin();
   }
   if (k === " " && walking) jump();
   if (walking && indoors && k === "1") {
@@ -449,7 +490,7 @@ onkeydown = (e) => {
   }
   if (k === "r") {
     restore(JSON.parse(initial));
-    message("West College Ave");
+    message("Drive reset");
   }
   try {
     if (k === "k") {
@@ -516,6 +557,7 @@ function obstacles() {
       z: foot.position.z,
       walker: true,
     });
+  if (police.state().unit) list.push({ ...police.state().unit, solid: true });
   return list;
 }
 // Put the car in the nearest driving lane, facing the place that was asked for.
@@ -563,7 +605,16 @@ function land() {
     z = landing.z,
     heading = 0,
     deck = null;
-  if (hit && hit.gap < 220) {
+  const arrivalStrip = siteArrival(x, z);
+  const strip = alongStrip(
+    x,
+    z,
+    stream.maps().flatMap((t) => t.airways ?? []),
+  );
+  if (arrivalStrip) heading = arrivalStrip.heading;
+  else if (strip)
+    heading = Math.atan2(strip.a[0] - strip.b[0], strip.a[1] - strip.b[1]);
+  else if (hit && hit.gap < 220) {
     const [a, b, , , profile] = hit.segment;
     let dx = b[0] - a[0],
       dz = b[1] - a[1];
@@ -600,7 +651,12 @@ function land() {
   others.clear();
   pendingHeight = { arrived: true, car: { clearance: 0.9 }, foot: {} };
   landing = null;
-  message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
+  message(
+    arrivalStrip?.label ??
+      ((hit && hit.gap < 220) || strip
+        ? "Arrived"
+        : "Arrived · No mapped road here"),
+  );
 }
 function frame(t) {
   const pad = gamepad(
@@ -609,6 +665,7 @@ function frame(t) {
   );
   if (replay.active()) {
     crowd.hide();
+    slides.hide();
     last = t;
     replay.frame(t, dusk || climate.weather !== "Clear");
     requestAnimationFrame(frame);
@@ -738,7 +795,38 @@ function frame(t) {
       others.cars().concat(pedestrians),
     );
     guidance(state);
-  } else guidance(null);
+    police.update(
+      elapsed,
+      car.position,
+      Math.hypot(car.velocity.x, car.velocity.z),
+      state,
+      others.cars().concat(pedestrians),
+      false,
+      shiftDuty.state().active,
+    );
+  } else {
+    guidance(null);
+    police.update(
+      elapsed,
+      car.position,
+      0,
+      rules.snapshot(),
+      others.cars().concat(pedestrians),
+      true,
+      shiftDuty.state().active,
+    );
+  }
+  police.render(origin);
+  shiftDuty.update(
+    elapsed,
+    car.position,
+    car.quaternion.vmult({ x: 0, y: 0, z: -1 }),
+    Math.hypot(car.velocity.x, car.velocity.z),
+    walking,
+    origin,
+  );
+  plan.state.unit = police.state().unit;
+  plan.state.offender = shiftDuty.unit();
   others.render(origin);
   crowd.render(
     origin,
@@ -782,6 +870,13 @@ function frame(t) {
         camera.rotateX(-0.115);
       }
     }
+  } else if (keys.arrowup || pad.rear) {
+    camera.position
+      .set(0, 1.32, 1.5)
+      .applyQuaternion(body.quaternion)
+      .add(body.position);
+    camera.rotation.set(-0.125, Math.PI, 0, "YXZ");
+    camera.quaternion.premultiply(body.quaternion);
   } else if (arrivalView) {
     const { angle } = arrivalView;
     camera.position
@@ -816,13 +911,18 @@ function frame(t) {
     blink,
   );
   harm.update(elapsed, origin);
+  slides.update(elapsed, origin, walking, climate.weather === "Rain");
   lighting.follow(camera, walking ? camera.position : body.position);
   lamps(walking ? camera.position : body.position, dusk);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
-  const inside = !walking && view.mode === 2;
+  const inside = !walking && !keys.arrowup && !pad.rear && view.mode === 2;
   const side = car.vectorToLocalFrame(car.velocity).x;
   audioFx.update({
     rpm: drive.rpm,
+    siren:
+      shiftDuty.state().active && shiftDuty.state().siren
+        ? 10
+        : police.state().unit?.distance,
     speed: Math.hypot(car.velocity.x, car.velocity.z),
     throttle:
       !walking && !drive.braking
@@ -847,6 +947,7 @@ function frame(t) {
     setup.fuel > 0 ? setup.fuel.toFixed(1) + " L" : "Empty · I to refill";
   el("rpm").textContent = Math.round(drive.rpm) + " rpm";
   el("braking").hidden = !drive.braking;
+  el("braking").textContent = drive.handbrake ? "Handbrake" : "Brake";
   el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));
   // A wider lens and a touch of blur sell the speed.
   const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 25) / 135);

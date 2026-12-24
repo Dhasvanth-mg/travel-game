@@ -7,13 +7,32 @@ Keep the files together. No server is required.
 You start on West College Avenue in State College, Pennsylvania.
 W accelerates, S brakes and reverses, A and D steer, and Space brakes.
 C changes the camera. Press 4 for aerial view. Use M for the full map. Drag to pan and scroll to
-zoom. Click a destination for a waypoint. Teleport reloads in live mode.
+zoom. Click a destination for a waypoint. Most places open in live mode.
+Choose SCE Airport for the gates or Runway 06 for a long test drive.
+Both airport shortcuts work offline. Use 4 for a view from above.
 
 Left and Right arrows signal a turn. Down toggles hazard lights.
 Watch the speed limit and approaching light under the street name.
 Stop before the line at red. Hold a full stop for one second at stop
 signs and yield to pedestrians and crossing traffic. Escape shows your
 violations. Signals are simulated. Some controls and limits are estimated.
+
+Hold Shift briefly while turning to slide, then release and steer
+into the skid. On a gamepad use B. Recover to score the slide.
+For a racing wheel, press a button on the wheel and open Escape.
+Under Racing wheel, choose the device and follow the calibration
+prompts. Release both pedals before driving. Bind a button to hold
+for reverse or use S. The brake pedal only brakes.
+
+Press 5 and drive to try a police pursuit. Hold Up Arrow to look back.
+Stop near the patrol for three seconds or hold a 100 m lead for six.
+Escape opens the police toggle and the record for this drive.
+
+Press 6 to drive the police cruiser and 7 to toggle lights and siren.
+Stay within 25 m of the marked speeder for three seconds with the
+siren on. Fleeing drivers need six seconds within 18 m. You can also
+block the lane in front of them. Stay stopped nearby for two seconds
+to complete the arrest. Press 6 to end your shift.
 
 Press I to visit the garage. Choose a load and press O while stopped to
 start a delivery. Stop within 9 m of the marker and press O to unload.

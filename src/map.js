@@ -1,3 +1,4 @@
+import { alongStrip, drawStrips, onField } from "./airfield.js";
 import { atlas } from "./atlas.js";
 import { closest, network } from "./routes.js";
 
@@ -14,6 +15,7 @@ export function roadMap(stream) {
   let revision = -1,
     roads = [],
     outlines = [],
+    airways = [],
     path,
     transform,
     onFoot = false;
@@ -71,14 +73,27 @@ export function roadMap(stream) {
       const tiles = stream.maps();
       roads = tiles.flatMap((t) => t.roads);
       outlines = tiles.flatMap((t) => t.outlines);
+      airways = [
+        ...new Map(
+          tiles
+            .flatMap((t) => t.airways ?? [])
+            .map((r) => [r.kind + r.a + "/" + r.b, r]),
+        ).values(),
+      ];
+      canvas.dataset.strips = airways.length;
       path = null;
     }
     const here = [focus.x, focus.z];
     const nearest = closest(here, roads);
-    street.textContent =
-      nearest && nearest.gap <= 9
-        ? nearest.segment[2] || "Local road"
-        : "Off road";
+    const strip = alongStrip(...here, airways);
+    street.textContent = strip
+      ? { runway: "Runway", taxiway: "Taxiway", apron: "Apron" }[strip.kind] +
+        (strip.ref ? " " + strip.ref : "")
+      : onField(...here)
+        ? "State College Regional"
+        : nearest && nearest.gap <= 9
+          ? nearest.segment[2] || "Local road"
+          : "Off road";
     const target = state.waypoint;
     const route = target
       ? (path ??= network(roads, onFoot))(here, target)
@@ -101,8 +116,11 @@ export function roadMap(stream) {
         yaw,
         bearing,
         parked,
+        unit: state.unit,
+        offender: state.offender,
         roads,
         outlines,
+        airways,
         target,
         route,
         readout: readout.textContent,
@@ -152,6 +170,7 @@ export function roadMap(stream) {
     ctx.strokeStyle = "#b1bfb5";
     ctx.lineWidth = 8;
     ctx.stroke();
+    drawStrips(ctx, airways, line);
     if (target) {
       ctx.beginPath();
       if (route) line(route.points);
@@ -168,6 +187,9 @@ export function roadMap(stream) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (target) dot(target, "#ffbc5f", "");
+    if (state.offender)
+      dot([state.offender.x, state.offender.z], "#ff604b", "!");
+    if (state.unit) dot([state.unit.x, state.unit.z], "#69c8ff", "★");
     if (parked) dot([parked.x, parked.z], "#bbe7fb", "P");
     ctx.save();
     ctx.translate(width / 2, height / 2);

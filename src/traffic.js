@@ -30,7 +30,7 @@ blinking.color.multiplyScalar(3);
 brakeRed.color.multiplyScalar(3);
 const up = new C.Vec3(0, 1, 0);
 
-function model(color) {
+export function model(color) {
   const { body, wheels } = vehicle({ bare: true });
   wheels.forEach((wheel, i) => {
     wheel.position.set(i % 2 ? 0.86 : -0.86, -0.34, i < 2 ? -1.34 : 1.34);
@@ -194,15 +194,59 @@ export function traffic(
     return options.find((_, i) => (pick -= weights[i]) <= 0) ?? options[0];
   }
 
-  function spawn(focus) {
+  // Match a dispatch to a real lane ahead, including the direction of traffic.
+  function dispatch(focus, forward, restore, model) {
+    const origin = restore ?? focus,
+      reach = restore ? 0 : 42;
+    const tx = origin.x + forward.x * reach,
+      tz = origin.z + forward.z * reach;
+    const options = [];
+    for (const edge of graph.edges) {
+      const d = Math.max(
+        0,
+        Math.min(
+          edge.length,
+          (tx - edge.from[0]) * edge.dx + (tz - edge.from[1]) * edge.dz,
+        ),
+      );
+      const x = edge.from[0] + edge.dx * d,
+        z = edge.from[1] + edge.dz * d;
+      const dot = edge.dx * forward.x + edge.dz * forward.z;
+      const dist = Math.hypot(x - focus.x, z - focus.z);
+      if (!restore && (dist < 35 || dist > 115 || dot < -0.25)) continue;
+      const score =
+        Math.hypot(tx - x, tz - z) +
+        24 * (1 - dot) +
+        Math.abs(origin.y - edge.y0) * 4;
+      options.push({ edge, score, d });
+    }
+    for (const option of options
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 24)) {
+      const target = spawn(focus, { ...option, restore, model });
+      if (target) return target;
+    }
+  }
+  function release(car) {
+    if (!car) return;
+    car.offender = false;
+    car.fleeing = false;
+    car.yielding = false;
+    if (setting === "off") remove(car);
+  }
+  function spawn(focus, order) {
     if (!graph.edges.length) return;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const edge = graph.edges[(Math.random() * graph.edges.length) | 0];
+    for (let attempt = 0; attempt < (order ? 1 : 20); attempt++) {
+      const edge =
+        order?.edge ?? graph.edges[(Math.random() * graph.edges.length) | 0];
       const car = {
         id: ++serial,
         edge,
-        lane: (Math.random() * edge.offsets.length) | 0,
-        travelled: Math.random() * edge.length,
+        lane: order
+          ? (order.restore?.lane ?? 0)
+          : (Math.random() * edge.offsets.length) | 0,
+        offender: !!order,
+        travelled: order?.d ?? Math.random() * edge.length,
         shift: 0,
         aim: 0,
         speed: 0,
@@ -218,12 +262,16 @@ export function traffic(
       };
       const p = place(car);
       const away = Math.hypot(p.x - focus.x, p.z - focus.z);
-      if (away < 35 || away > 160) continue;
-      if (cars.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < 12)) continue;
+      if (away < (order?.restore ? 4.5 : 32) || away > 160) continue;
+      if (cars.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < (order ? 6 : 12)))
+        continue;
       const y = surface({ x: p.x, y: p.road, z: p.z });
       if (!Number.isFinite(y)) continue;
       car.speed = Math.min(edge.limit, speedFor(edge.kind, level) * 0.6);
-      const modelIndex = (Math.random() * models.length) | 0;
+      if (order) car.speed = order.restore?.speed ?? edge.limit + 5.6;
+      const modelIndex = order
+        ? (order.restore?.model ?? order.model ?? 2)
+        : (Math.random() * models.length) | 0;
       car.mesh = models[modelIndex].clone();
       car.mesh.userData.modelIndex = modelIndex;
       car.body = new C.Body({
@@ -244,7 +292,7 @@ export function traffic(
       world.addBody(car.body);
       scene.add(car.mesh);
       cars.push(car);
-      return;
+      return car;
     }
   }
 
@@ -270,6 +318,7 @@ export function traffic(
     if (car.age - (car.struck ?? -1) < 0.3) return;
     car.struck = car.age;
     car.harm += hard;
+    if (car.offender && body.collisionFilterGroup === 2) car.hitByPlayer = true;
     const mine = contact.bi === car.body;
     const arm = mine ? contact.ri : contact.rj;
     const normal = contact.ni.scale(mine ? -1 : 1);
@@ -454,6 +503,8 @@ export function traffic(
       car.edge.limit,
       speedFor(car.edge.kind, level) * car.keen,
     );
+    const excess = car.fleeing ? 10 : car.offender ? 6 : 0;
+    if (car.offender) pace = car.edge.limit + excess;
     // Small arc samples have mild individual heading changes. Brake for
     // the whole radius using a comfortable lateral acceleration of 2.6 m/s².
     for (const { edge, at } of legs)
@@ -542,7 +593,14 @@ export function traffic(
         Math.sqrt(6.4 * Math.max(0, line - 0.35)),
         Math.max(0, line - 0.3) / dt,
       );
-    car.speed = Math.min(car.speed, car.edge.limit);
+    car.speed = Math.min(car.speed, car.edge.limit + excess);
+    if (car.yielding) {
+      car.speed = Math.min(car.speed, Math.max(0, initialSpeed - 5 * dt));
+      if (car.holding)
+        car.speed = Math.min(car.speed, Math.max(0, line - 0.3) / dt);
+      car.backing = car.stuck = 0;
+      car.passing = null;
+    }
     car.braking =
       initialSpeed - car.speed > 0.6 * dt ||
       (car.speed < 0.25 && (car.queued || gap < 5));
@@ -635,7 +693,8 @@ export function traffic(
   }
 
   function step(dt, focus, obstacles) {
-    if (setting === "off") return;
+    if (setting === "off" && !cars.length && revision === stream.revision())
+      return;
     if (revision !== stream.revision()) {
       revision = stream.revision();
       const [lon, lat] = coords(focus.x, focus.z);
@@ -656,7 +715,7 @@ export function traffic(
       level = setting === "rush" ? 1 : demand(hour, now.day);
       wanted = carsFor(level, graph.metres);
     }
-    if (cars.length < wanted) spawn(focus);
+    if (setting !== "off" && cars.length < wanted) spawn(focus);
 
     const others = cars.concat(obstacles);
     for (const car of [...cars]) {
@@ -664,7 +723,10 @@ export function traffic(
       const far = Math.hypot(car.x - focus.x, car.z - focus.z);
       if (
         far > 190 ||
-        (cars.length > wanted && car.state === "drive" && far > 130)
+        (!car.offender &&
+          cars.length > wanted &&
+          car.state === "drive" &&
+          far > 130)
       ) {
         remove(car);
         continue;
@@ -740,7 +802,8 @@ export function traffic(
   function cycle() {
     setting = { average: "off", off: "rush", rush: "average" }[setting];
     localStorage.traffic = setting === "off" ? "off" : "on";
-    if (setting === "off") clear();
+    if (setting === "off")
+      for (const car of [...cars]) if (!car.offender) remove(car);
     refresh = 0;
     return names[setting];
   }
@@ -757,6 +820,8 @@ export function traffic(
 
   return {
     step,
+    dispatch,
+    release,
     render,
     clear,
     cycle,

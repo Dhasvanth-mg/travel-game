@@ -1,4 +1,4 @@
-// Everything is synthesized so the game stays offline and ships no samples.
+// The siren is bundled with the game so patrols work offline.
 export function sound() {
   let ctx,
     nodes,
@@ -48,23 +48,48 @@ export function sound() {
       oscillator.start();
       return { oscillator, order };
     });
+    const siren = ctx.createGain();
+    siren.gain.value = 0;
+    siren.connect(master);
+    ctx
+      .decodeAudioData(
+        Uint8Array.from(atob(SIREN_AUDIO), (c) => c.charCodeAt(0)).buffer,
+      )
+      .then((buffer) => {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(siren);
+        source.start();
+      })
+      .catch(() => {});
     nodes = {
+      siren,
       master,
       muffler,
       engine,
       voices,
-      shower: noise("highpass",1600,.3,master),
+      shower: noise("highpass", 1600, 0.3, master),
       road: noise("lowpass", 420, 0.7, master),
       wind: noise("bandpass", 900, 0.4, master),
       skid: noise("bandpass", 1500, 5, master),
     };
   }
 
-  function update({ rpm, speed, throttle, slip, walking, rain=false }) {
+  function update({
+    rpm,
+    speed,
+    throttle,
+    slip,
+    walking,
+    siren,
+    rain = false,
+  }) {
     if (!nodes) return;
     const now = ctx.currentTime;
     const set = (param, value, lag = 0.06) =>
       param.setTargetAtTime(value, now, lag);
+    set(nodes.siren.gain, siren == null ? 0 : 0.44 / (1 + siren / 24), 0.18);
     const fire = rpm / 30;
     for (const { oscillator, order } of nodes.voices)
       set(oscillator.frequency, fire * order);
@@ -72,7 +97,7 @@ export function sound() {
     set(nodes.muffler.frequency, 240 + rpm * 0.16 + throttle * 900);
     set(nodes.engine.gain, (0.1 + throttle * 0.1 + rpm / 90000) * away);
     const pace = Math.min(1, speed / 40);
-    set(nodes.shower.gain.gain,rain?(walking?.11:.048):0,.25);
+    set(nodes.shower.gain.gain, rain ? (walking ? 0.11 : 0.048) : 0, 0.25);
     set(nodes.road.gain.gain, pace * 0.5 * away);
     set(nodes.wind.gain.gain, pace * pace * 0.35 * away);
     set(nodes.skid.gain.gain, walking ? 0 : Math.min(0.3, slip * 0.07), 0.03);

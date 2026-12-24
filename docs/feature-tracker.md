@@ -202,3 +202,55 @@ Request: pull again and keep refining visuals. Scope: merge main (63aa251) into 
 Status: in progress.
 Outcome (branch `visual-refinements`). Built: the nearest eight street lamps now light the road and walls (`src/streetlights.js`); brighter night and dusk ambient light; headlights reach further; the West College Avenue shop bays show drawn interiors by day and are lit after dark, and photographed storefronts keep a faint glow; the hood view sits higher with a raised centre, creases and shut lines, and the paint washes out less. Verified on an Apple M4 Mac in Brave: before and after captures, 60 fps (the display cap) in all views with no page errors, offline and live tests and test:package pass. `tests/cache.js` is intermittent both with and without these changes (offline reload made 15 requests in a failing run).
 Limitations and outstanding. Frame rate not measured on the Windows laptop or other slower graphics, where eight extra lights cost more. Streets with no lamp within reach are still dim. Pale, patchy ground beside roads in some places (stadium, Tokyo, Paris) is not addressed. Not played by hand.
+
+### Police pursuits and airports
+
+In progress. Add a playable chase tied to driving violations with a visible pursuing vehicle, understandable ways to pull over or escape, feedback during the chase, and clean reset, pause and save behavior. Check pursuit on streamed roads, verify outcomes in driving tests and keep regular pushes. Also add an airport destination with a recognizable runway, markings, taxiways, passenger and aircraft details grounded in the available layout. Check the map, vehicle surface, visual result and portable build. Investigate which airfield data can be streamed beyond the featured airport. Full aviation simulation and the existing world and driving backlog remain open.
+
+### Continue pursuits and airfields
+
+In progress. Carry both features through implementation, playable checks, review of game captures, packaging and regular pushes. Check that the chase is easy to try and an airport is easy to find. Keep remaining simulation work open.
+
+### Drifting and Logitech wheel support
+
+In progress. Add rear-wheel handbraking, controllable slides and scoring with clear controls and checks against stationary or straight-line scoring. Add browser racing-wheel input with Logitech detection, axis and pedal setup, calibration, saved mapping, menu support and keyboard/controller fallback. Check physics, browser input and disconnects. Report physical device coverage separately. Keep pursuits and airports in scope.
+
+### Review visual refinement branch
+
+In progress. Locate the current visual refinement branch, compare its scope with main and inspect the rendered game or tests where available. Report useful improvements and conflicts with the ongoing work. Keep new work on main and preserve the separate branch. Pursuits, airports, drifting and wheel setup remain in scope.
+
+Police checkpoint. Two violations within 40 seconds, prolonged excessive speed or 5 dispatches a marked patrol with a distance-sensitive siren and flashing light bar. The car follows a distance-sampled trail with braking for bends and other traffic. Added rear view on Up Arrow, map markers, stopping and escape timers, a menu toggle and counts, saves and replay poses. Offline Chrome drove a practice chase, saved, reset, resumed and pulled over. The patrol closed from 38 m to 7 m. Unit checks covered an automatic call, a right-angle turn and escape. The signal drive also passed. The patrol follows the vehicle trail, with no coordinated roadblocks or citywide police routing.
+
+Branch review. The local and remote branches were main and feel-teleport-buildings. No branch named visual-refinement was present. The visual changes in 075516c include daylight, camera, post-processing and dense-city rendering. The tip 1a527c8 has no unique commits relative to main, which was 19 commits ahead at inspection. Reviewed the integrated result in the driving and rear-view captures. No merge or change to that branch was needed.
+
+### Recheck visual refinement
+
+In progress. Refresh the remote branch list now, inspect any newly published visual work and compare it with the pursuit checkpoint and remaining changes. Verify the branch state before reporting.
+
+### Playable cop mode
+
+In progress. Let the player drive a marked cruiser, identify an offending vehicle in moving traffic, pursue and stop it, and get another call. Provide a clear target and result, allow a stop by containment as well as a chase, and check reset, traffic settings and save behavior. Verify in a driving test. Retain the other open requests.
+
+Recheck result. A new remote branch visual-refinements appeared at 1f68307, based on the macos work. Fetched it and built an isolated archive. Its offline Chrome views test passed and the evening and hood images showed working street lighting, lit shops and a revised bonnet view. A merge simulation against 97dd5e2 reported a tracker conflict only. No merge was requested or performed. Performance on physical graphics hardware, night lighting during replays and the branch's reported intermittent cache behavior remain unverified.
+
+Cop mode built. Press 6 to go on or off duty and 7 for lights and siren. Speeders use the traffic lane graph, obey queues and can be stopped by holding close with the siren or by blocking their progress. The orange marker, minimap and call display identify the target. Stop nearby for two seconds to complete a detention. Saved calls restore to a nearby directed edge. The game runs the target even when ambient traffic is off. npm run test:chase passed both roles. The officer test caught a 60 km/h car in a 40 zone, finished the stop at 12 m, got the next call and went off duty. The traffic and trips test passed. Calls are simulated speeding incidents. Restoring a call can change the exact lane, and an unavailable road can require a replacement call.
+
+Drifts and wheel input built. Rear handbrake, progressive grip recovery, countersteer assistance, tyre smoke and slide scoring are active. Added device selection, Logitech identification, five-point calibration, dead zone, neutral throttle check, separate analog braking and button bindings. Saved profiles use the browser-reported device name and channel layout. Also removed a stray save restoration call on teleport found during code inspection. Chrome with simulated G29 axes learned inverted pedals and steering, drove a 29 degree slide, braked, disconnected and returned to keyboard input. Physics checks recovered a 28 degree slide for 73 points, rejected a crash and checked shared pedal axes and half braking. No physical Logitech wheel was detected. Native force feedback and hardware-specific behavior remain unverified or unsupported.
+
+Airport checkpoint. The map now has SCE Airport and Runway 06 shortcuts that work offline as well as live. Fitted a sloped 2.04 km strip to the mapped direction and FAA runway dimensions. Added threshold and touchdown markings, holding lines, night lighting, parking stands, a glazed terminal, gate signs, two boarding bridges, a tower, hangars, three parked jets and baggage carts. Live aeroway lines and paved apron areas also load elsewhere. The map draws strips separately from driving directions. Fixed taxiway lights in the runway and rechecked the terminal. Offline Chrome opened both shortcuts, the street map, the aerial view and dusk lighting, then reached runway station 295 m within 0.05 m of the centreline. Live Chrome loaded the SCE apron and runway 06R/24L at LAX. Only the featured airport has custom buildings and grading. The apron, lights and planes are simplified and the layout is not surveyed. Flight controls and airport operations remain open.
+
+Cop mode follow-up. Every second call now dispatches a faster fleeing driver. Stay within 18 m with the siren on for six seconds or block the car. A takedown requires the driver to be stopped by the cruiser or immobilized after contact and the player to remain stopped nearby. A car at the lights or in the next lane cannot by itself earn the takedown. A straight-line test lost a driver who turned, so the test now chooses the straight branch. The game still chooses between streets. Chrome checked both lanes, saved and loaded the pursuit, detained the routine speeder and confirmed a second stop with one takedown at a 9 m gap. The latest portable check passed both police roles, rain restoration, map, wheel setup, handbrake, driving and the airport jump with external requests disabled.
+
+After adding gate signs, a trial merge flagged two additions at the same location in the facade lighting code. Separated the airport sign condition from the visual branch's shop window condition. The visual branch remains separate. Final branch comparison and package verification follow.
+
+### Pursuit, airport, drift and wheel release checks
+
+Built and verified in the tested scenarios. The main regression suite passed after the fleeing-driver changes. Separate Chrome checks passed for a civilian pursuit and save restoration, officer detention and roadblock, signals, the simulated racing wheel, airport drives and map, delivery and replay export. Rechecking the visual branch at 1f68307 against 5c0b2a2 left only the tracker conflict. The shop lighting work remains on visual-refinements. The final package test passed after the airport lighting condition was reordered. All six files in the 5,580,631 byte archive match the distribution and controls guide.
+
+The game and ZIP are local products. The reviewed visual branch was built separately and was not merged. Live airport coverage is data dependent. Only State College has the custom airport and its aircraft remain parked. Police dispatch is simulated and a unit follows recent player positions. No physical Logitech wheel or force feedback has been verified. No new test establishes global visual fidelity or performance on every device. Existing simulation and coverage work remains open.
+
+### Push verification
+
+In progress. Check that the six release commits through b6732a1 reached origin/main. Compare the remote tip with local main and check for pending files.
+
+Verified. Local and remote main both pointed to b6732a1 and the working tree was clean before this check. All six commits are on the remote. This check covers source and documentation. The packaged game remains local.

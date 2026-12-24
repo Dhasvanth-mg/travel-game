@@ -50,7 +50,17 @@ export function teleporter(plan, navigation) {
     return button;
   }
   for (const button of el("presets").children)
-    button.onclick = () => teleport(...parse(button.dataset.at));
+    button.onclick = () => {
+      if (
+        button.hasAttribute("data-field") &&
+        !location.pathname.endsWith("live.html")
+      ) {
+        location.href = new URL(
+          "index.html?at=" + button.dataset.at,
+          location.href,
+        ).href;
+      } else teleport(...parse(button.dataset.at));
+    };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const exact = parse(input.value);
@@ -69,9 +79,7 @@ export function teleporter(plan, navigation) {
       const found = await r.json();
       if (!found.length) return note("No place found");
       list(
-        found.map((f) =>
-          choice(f.display_name, Number(f.lat), Number(f.lon)),
-        ),
+        found.map((f) => choice(f.display_name, Number(f.lat), Number(f.lon))),
       );
     } catch {
       note("Search unavailable. Enter latitude, longitude instead.");
