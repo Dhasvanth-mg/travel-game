@@ -89,7 +89,8 @@ async function read(i, j, online) {
       if (f.id && f.properties.name)
         names.set(Math.floor(f.id / 10), f.properties.name);
     }
-  const roads = [],
+  const airways = [],
+    roads = [],
     paths = [],
     blocks = [],
     areas = [];
@@ -189,13 +190,30 @@ async function read(i, j, online) {
       box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)],
     });
   };
+  // Aviation geometry is separate from public road lanes and routing.
+  features("aeroway", (feature) => {
+    const { class: kind, ref } = feature.properties;
+    if (kind === "apron" && feature.type === 3) {
+      area(feature, "paved");
+      return;
+    }
+    if (feature.type !== 2 || !["runway", "taxiway"].includes(kind)) return;
+    for (const points of feature.loadGeometry())
+      for (let k = 1; k < points.length; k++) {
+        const cut = clipTile(points[k - 1], points[k], feature.extent);
+        if (!cut) continue;
+        const [a, b] = cut.map((p) => world(p, feature));
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05) continue;
+        airways.push({ a, b, kind, ref, width: kind === "runway" ? 45 : 16 });
+      }
+  });
   features("landcover", (f) => area(f, COVER[f.properties.class]));
   features("park", (f) => area(f, "grass"));
   features("landuse", (f) => area(f, USE[f.properties.class]));
   // Water is painted last so that nothing covers it.
   features("water", (f) => area(f, "water"));
   if (!stored) await remember(id, bytes);
-  const result = { roads, blocks, areas, paths };
+  const result = { roads, blocks, areas, paths, airways };
   cache.set(key, result);
   if (cache.size > 16) cache.delete(cache.keys().next().value);
   return result;
@@ -295,6 +313,9 @@ export async function streets(x, z, online, margin = 12) {
     const around = tiles.flatMap((t) => t.roads.filter(within(margin)));
     return {
       around,
+      airways: tiles.flatMap((t) =>
+        t.airways.filter((r) => within(70)([r.a, r.b])),
+      ),
       paths: tiles.flatMap((t) => t.paths.filter(within(45))),
       // Neighbouring buildings too, so that nothing is planted inside one.
       footprints: tiles.flatMap((t) =>

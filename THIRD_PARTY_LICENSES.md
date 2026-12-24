@@ -185,3 +185,10 @@ The game reprojects imagery to its local coordinates, adjusts contrast and colou
 * Netherlands. Samenwerkingsverband Beeldmateriaal via [PDOK](https://www.pdok.nl/introductie/-/article/pdok-luchtfoto-rgb-open-%29), Actueel_orthoHR, adapted under CC BY 4.0.
 * Austria. Data source: [basemap.at](https://basemap.at/en/), bmaporthofoto30cm, adapted under CC BY 4.0.
 * Switzerland. © swisstopo, [SWISSIMAGE](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices). The [federal WMTS](https://www.geo.admin.ch/en/general-terms-of-use-fsdi/) is only used online. No SWISSIMAGE payloads are written to the game's persistent cache.
+
+## State College Regional Airport
+
+Runway endpoints and approximate apron and terminal placement use map data © OpenStreetMap contributors via OpenFreeMap and OpenMapTiles. https://www.openstreetmap.org/copyright
+The derived layout in src/airfield.js is available under ODbL 1.0. https://opendatacommons.org/licenses/odbl/1-0/
+Runway designation, dimensions and elevation references come from the FAA airport diagram for State College Regional (UNV), sheet 05240AD. https://www.faa.gov/aero_docs/dtpp/2612/05240AD.PDF
+Layouts, paint, lighting and structures are simplified for the game.

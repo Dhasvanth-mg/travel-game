@@ -170,6 +170,7 @@ function windows(canvas, variant, night) {
 }
 
 export function windowGlow(key) {
+  if (key.startsWith("airport:")) return facadeTexture(key);
   if (key === "shopfront") return facadeTexture("shopglow");
   if (!key.startsWith("facade")) return null;
   if (glows.has(key)) return glows.get(key);
@@ -185,6 +186,30 @@ export function facadeTexture(key) {
   if (textures.has(key)) return textures.get(key);
   if (key in surfaces) {
     const map = surfaces[key]();
+    textures.set(key, map);
+    return map;
+  }
+  if (key.startsWith("airport:")) {
+    const c = document.createElement("canvas"),
+      terminal = key === "airport:SCE";
+    c.width = terminal ? 2048 : 192;
+    c.height = 192;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = terminal ? "#1b3851" : "#ffbe37";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = terminal ? "#f6f9fd" : "#172738";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = terminal ? "700 108px Arial" : "bold 154px Arial";
+    ctx.fillText(
+      terminal ? "STATE COLLEGE REGIONAL AIRPORT" : key.split(":")[1],
+      c.width / 2,
+      103,
+      c.width - 20,
+    );
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 8;
     textures.set(key, map);
     return map;
   }

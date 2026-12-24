@@ -82,7 +82,7 @@ export function undent(body) {
 // How hard a knock at `speed` metres a second is, from a scrape to a wreck.
 export const severity = (speed) => Math.max(0, Math.min(1, (speed - 3.5) / 20));
 
-function puff() {
+export function puff() {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const ctx = c.getContext("2d");

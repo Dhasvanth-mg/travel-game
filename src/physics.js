@@ -192,14 +192,19 @@ export function tick(keys, walking, yaw, wet) {
     foot.velocity.z = pace * (Math.sin(yaw) * turn - Math.cos(yaw) * gas);
   }
   const speed = -car.vectorToLocalFrame(car.velocity).z;
+  const pedal = walking ? 0 : (keys.pad?.pedal ?? 0);
+  const lock = !walking && !!(keys.shift || keys.pad?.handbrake);
   const { braking, force } = transmission(
     speed,
-    walking ? 0 : gas,
+    walking || pedal > 0.02 ? 0 : gas,
     walking ? 0 : turn,
     walking || keys[" "] || keys.pad?.brake,
     1 / 90,
   );
-  drive.braking = braking;
+  drive.braking = braking || pedal > 0.02 || lock;
+  drive.handbrake = lock;
+  const rear = drive.slide ?? 0;
+  drive.slide = Math.max(0, Math.min(1, rear + (lock ? 1 / 10 : -1 / 29)));
   // Air and rolling resistance set the top speed; a little downforce keeps the
   // car planted when it gets there.
   const vx = car.velocity.x,
@@ -210,6 +215,15 @@ export function tick(keys, walking, yaw, wet) {
     car.force.x -= (vx / pace) * drag;
     car.force.z -= (vz / pace) * drag;
     car.force.y -= 0.3 * pace * pace;
+  }
+  // Reduce the yaw overshoot on a quick handbrake release. Countersteering
+  // brings the rear tyres back in line more quickly than holding lock.
+  if (
+    drive.slide > 0 &&
+    rig.wheelInfos.slice(2).some((w) => w.raycastResult.hasHit)
+  ) {
+    const rate = car.angularVelocity.y;
+    car.torque.y -= car.inertia.y * rate * (turn * rate < 0 ? 8 : 2.85);
   }
   const power =
     setup.fuel > 0
@@ -225,10 +239,23 @@ export function tick(keys, walking, yaw, wet) {
   // Bent steering pulls to one side once rolling.
   const pull = wear.pull * Math.min(1, pace / 12);
   for (let i = 0; i < 4; i++) {
-    rig.wheelInfos[i].frictionSlip = tireGrip(wet);
+    const rearWheel = i >= 2;
+    const slip = rearWheel ? drive.slide : 0;
+    rig.wheelInfos[i].frictionSlip = tireGrip(wet) * (1 - 0.79 * slip);
     // With no pedal held a near-stationary car stays put, even on a hill.
-    rig.setBrake(braking ? 45 : !gas && pace < 1.2 ? 16 : 0, i);
-    rig.applyEngineForce(power / 4, i);
+    rig.setBrake(
+      lock && rearWheel
+        ? 70
+        : braking
+          ? 45
+          : pedal > 0.02
+            ? 45 * pedal
+            : !gas && pace < 1.2
+              ? 16
+              : 0,
+      i,
+    );
+    rig.applyEngineForce(lock && rearWheel ? 0 : power / 4, i);
     if (i < 2) rig.setSteeringValue(drive.angle + pull, i);
   }
   world.step(1 / 90);
