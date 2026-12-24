@@ -1,3 +1,4 @@
+import { wheelSetup } from "./wheel.js";
 const axis = (value) => {
   const magnitude = Math.abs(value || 0);
   return magnitude <= 0.14
@@ -13,15 +14,25 @@ export function controls(pad, walking) {
     lookX: axis(pad.axes[2]),
     lookY: axis(pad.axes[3]),
     brake: !walking && trigger(0) > 0.5,
+    handbrake: !walking && trigger(1) > 0.5,
     sprint: walking && trigger(10) > 0.5,
     crouch: walking && trigger(1) > 0.5,
   };
 }
 export function controller() {
+  const wheels = wheelSetup();
+  const press = (key) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+  };
   let previous = [];
   return function poll(walking, available) {
-    const pad = Array.from(navigator.getGamepads?.() ?? []).find(
-      (p) => p?.mapping === "standard",
+    const pads = Array.from(navigator.getGamepads?.() ?? []);
+    const wheel = wheels(pads, available && !walking, press);
+    const pad = pads.find(
+      (p) =>
+        p?.mapping === "standard" &&
+        (wheel.device == null || p.index !== wheel.device),
     );
     const buttons = pad?.buttons.map((b) => b.pressed) ?? [];
     if (
@@ -54,6 +65,6 @@ export function controller() {
       }
     }
     previous = buttons;
-    return controls(pad, walking);
+    return wheel.inputs ?? controls(pad, walking);
   };
 }

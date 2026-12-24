@@ -15,6 +15,13 @@ Stop before the line at red. Hold a full stop for one second at stop
 signs and yield to pedestrians and crossing traffic. Escape shows your
 violations. Signals are simulated. Some controls and limits are estimated.
 
+Hold Shift briefly while turning to slide, then release and steer
+into the skid. On a gamepad use B. Recover to score the slide.
+For a racing wheel, press a button on the wheel and open Escape.
+Under Racing wheel, choose the device and follow the calibration
+prompts. Release both pedals before driving. Bind a button to hold
+for reverse or use S. The brake pedal only brakes.
+
 Press 5 and drive to try a police pursuit. Hold Up Arrow to look back.
 Stop near the patrol for three seconds or hold a 100 m lead for six.
 Escape opens the police toggle and the record for this drive.

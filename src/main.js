@@ -1,3 +1,4 @@
+import { drift } from "./drift.js";
 import { duty } from "./duty.js";
 import { patrol } from "./patrol.js";
 import { indicators } from "./indicators.js";
@@ -82,6 +83,7 @@ let thirdPerson = false;
 stream(car.position);
 const { body, windows, wheels, lights } = vehicle();
 // Before the cockpit goes in, so that only the bodywork can be dented.
+const slides = drift(scene, car, rig);
 const harm = damage(scene, body, wear);
 const dashboard = cockpit(body);
 scene.add(body, ...wheels);
@@ -188,6 +190,7 @@ car.addEventListener("collide", ({ body: other, contact }) => {
   const now = performance.now();
   if (now - (struck.get(other) ?? -1000) < 300) return;
   struck.set(other, now);
+  if (speed > 2) slides.crash();
   audioFx.impact(speed);
   const turn = car.quaternion.inverse();
   const severity = harm.hit(
@@ -234,6 +237,9 @@ el("pause").onclick = () => {
     " detained · " +
     shiftDuty.state().lost +
     " lost";
+  const driftStats = slides.snapshot();
+  el("driftStats").textContent =
+    driftStats.total + " pts · Best slide " + driftStats.best;
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
@@ -273,6 +279,9 @@ function restore(s) {
   signals.select(0);
   replay.clear();
   harm.restore(s.damage);
+  slides.restore(s.drift);
+  drive.handbrake = false;
+  drive.slide = 0;
   shiftDuty.restore(s.duty);
   others.clear();
   nextFix = 0;
@@ -328,6 +337,7 @@ const snapshot = () =>
     car: state(car),
     foot: state(foot),
     drive,
+    drift: slides.snapshot(),
   });
 let nextFix = 0,
   nextReport = 0,
@@ -624,7 +634,6 @@ function land() {
   car.velocity.setZero();
   car.angularVelocity.setZero();
   // Nothing may already be sitting where the car has just arrived.
-  shiftDuty.restore(s.duty);
   others.clear();
   pendingHeight = { arrived: true, car: { clearance: 0.9 }, foot: {} };
   landing = null;
@@ -637,6 +646,7 @@ function frame(t) {
   );
   if (replay.active()) {
     crowd.hide();
+    slides.hide();
     last = t;
     replay.frame(t, dusk || climate.weather !== "Clear");
     requestAnimationFrame(frame);
@@ -841,7 +851,7 @@ function frame(t) {
         camera.rotateX(-0.115);
       }
     }
-  } else if (keys.arrowup) {
+  } else if (keys.arrowup || pad.rear) {
     camera.position
       .set(0, 1.32, 1.5)
       .applyQuaternion(body.quaternion)
@@ -882,9 +892,10 @@ function frame(t) {
     blink,
   );
   harm.update(elapsed, origin);
+  slides.update(elapsed, origin, walking, climate.weather === "Rain");
   lighting.follow(camera, walking ? camera.position : body.position);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
-  const inside = !walking && !keys.arrowup && view.mode === 2;
+  const inside = !walking && !keys.arrowup && !pad.rear && view.mode === 2;
   const side = car.vectorToLocalFrame(car.velocity).x;
   audioFx.update({
     rpm: drive.rpm,
@@ -916,6 +927,7 @@ function frame(t) {
     setup.fuel > 0 ? setup.fuel.toFixed(1) + " L" : "Empty · I to refill";
   el("rpm").textContent = Math.round(drive.rpm) + " rpm";
   el("braking").hidden = !drive.braking;
+  el("braking").textContent = drive.handbrake ? "Handbrake" : "Brake";
   el("tach").style.setProperty("--rpm", Math.min(1, drive.rpm / 6500));
   // A wider lens and a touch of blur sell the speed.
   const rush = walking ? 0 : Math.min(1, Math.max(0, speed - 25) / 135);
