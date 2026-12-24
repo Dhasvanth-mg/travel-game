@@ -105,7 +105,7 @@ The State College extract includes OpenStreetMap controls and speed tags. Elsewh
 
 Press 5 and drive at least 27 m to start a practice chase. Hold Up Arrow for the rear view. The blue star on the minimap shows the patrol. Stay stopped near the cruiser for three seconds to pull over. Hold a lead over 100 m for six seconds to escape. The patrol follows the route you drove. Two violations within 40 seconds or three seconds at least 25 km/h over the limit also trigger a pursuit. Escape opens the toggle and outcome counts. Use V to mute vehicle effects including the bundled siren. Run npm run test:chase for the offline driving check.
 
-Press 6 to go on duty. Follow the orange marker to a speeding car. Switch the lights and siren with 7. Stay within 25 m with the siren on for three seconds, then stop nearby for two seconds. Blocking a stationary target at close range shortens the pursuit. Another call starts after five seconds. Leave a 155 m gap and the target gets away. Press 6 to go off duty. The game can dispatch a target with ordinary traffic turned off.
+Press 6 to go on duty. Follow the orange marker to a speeding car. Switch the lights and siren with 7. Stay within 25 m with the siren on for three seconds, then stop nearby for two seconds. Every other call is a fleeing driver. Keep the siren on within 18 m for six seconds or block the lane. When the marked car stops because your cruiser is in the way, keep both cars stopped for two seconds to earn a takedown. Another call starts after five seconds. Leave a 155 m gap and the target gets away. Press 6 to go off duty. The game can dispatch a target with ordinary traffic turned off.
 
 ## Drifting and racing wheels
 

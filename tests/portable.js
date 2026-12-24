@@ -25,6 +25,15 @@ try {
   await p.keyboard.press("ArrowRight");
   await p.waitForSelector('#indicators[data-side="1"]');
   await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("6");
+  await p.waitForSelector('#call[data-mode="follow"]');
+  await p.keyboard.press("6");
+  await p.keyboard.press("5");
+  await p.waitForSelector('#pursuit[data-mode="dispatch"]');
+  await p.keyboard.press("r");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#wheelSource");
+  await p.click("#continue");
   await p.keyboard.press("m");
   await p.waitForSelector("#sheet[data-scale]");
   assert.equal(await p.locator("#presets button").count(), 7);
@@ -42,10 +51,21 @@ try {
     () => Number(document.getElementById("speed").textContent) > 12,
   );
   await p.keyboard.up("w");
+  await p.keyboard.down("Shift");
+  await p.waitForSelector("#braking:not([hidden])");
+  assert.equal(await p.innerText("#braking"), "Handbrake");
+  await p.keyboard.up("Shift");
   await p.screenshot({ path: "dist/portable.png" });
+  await p.keyboard.press("m");
+  await p.locator("[data-field]").first().click();
+  await p.waitForURL("**/index.html?at=*");
+  await ready();
+  await p.waitForFunction(() =>
+    document.getElementById("street").textContent.includes("Terminal"),
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Extracted offline build opened the map, restored rain and drove",
+    "Extracted offline build drove, checked both police roles, wheel setup, handbrake and SCE",
   );
 } finally {
   await browser.close();

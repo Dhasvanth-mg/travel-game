@@ -30,7 +30,9 @@ Escape opens the police toggle and the record for this drive.
 
 Press 6 to drive the police cruiser and 7 to toggle lights and siren.
 Stay within 25 m of the marked speeder for three seconds with the
-siren on. Stop nearby for two seconds. Press 6 to end your shift.
+siren on. Fleeing drivers need six seconds within 18 m. You can also
+block the lane in front of them. Stay stopped nearby for two seconds
+to complete the arrest. Press 6 to end your shift.
 
 Press I to visit the garage. Choose a load and press O while stopped to
 start a delivery. Stop within 9 m of the marker and press O to unload.

@@ -25,6 +25,9 @@ export function duty(scene, body, traffic) {
     active: false,
     siren: true,
     stopped: 0,
+    takedowns: 0,
+    blocked: 0,
+    intercept: false,
     lost: 0,
     hold: 0,
     close: 0,
@@ -52,7 +55,8 @@ export function duty(scene, body, traffic) {
     target = null;
     mark.visible = false;
     s.resume = null;
-    s.hold = s.close = 0;
+    s.blocked = s.hold = s.close = 0;
+    s.intercept = false;
   }
   function toggle() {
     release();
@@ -66,7 +70,12 @@ export function duty(scene, body, traffic) {
   function end(caught) {
     if (caught) s.stopped++;
     else s.lost++;
-    s.reason = caught ? "Driver detained" : "Vehicle lost";
+    if (caught && s.intercept) s.takedowns++;
+    s.reason = !caught
+      ? "Vehicle lost"
+      : s.intercept
+        ? "Takedown confirmed"
+        : "Driver detained";
     s.wait = 5;
     release();
     display(s.reason, "Stops " + s.stopped + " · Lost " + s.lost, "result");
@@ -75,6 +84,7 @@ export function duty(scene, body, traffic) {
     panel.hidden = false;
     panel.dataset.mode = phase;
     panel.dataset.stopped = s.stopped;
+    panel.dataset.takedowns = s.takedowns;
     panel.dataset.distance = distance == null ? "" : Math.round(distance);
     panel.querySelector("b").textContent = title;
     panel.querySelector("span").textContent = tip;
@@ -103,6 +113,8 @@ export function duty(scene, body, traffic) {
       target = traffic.dispatch(p, dir, s.resume, (s.stopped + s.lost + 2) % 6);
       if (target) {
         target.yielding = !!s.resume?.yielding;
+        target.fleeing = (s.stopped + s.lost) % 2 === 1;
+        if (target.fleeing && !s.resume) target.speed = target.edge.limit + 9;
         s.ticket =
           s.resume?.ticket ??
           Math.round(target.speed * 3.6) +
@@ -133,10 +145,32 @@ export function duty(scene, body, traffic) {
     mark.rotation.y = s.clock * 1.8;
     const close = d < 25 && Math.abs(p.y - 0.7 - target.y) < 2.4 && !walking;
     const targetSpeed = Math.hypot(target.vx ?? 0, target.vz ?? 0);
+    // A stationary roadblock counts only if the driver is actually braking
+    // for this cruiser. Waiting behind a red light is a routine stop.
+    const pressure = target.fleeing ? 6 : 3;
+    const range = target.fleeing ? 18 : 25;
+    const boxed =
+      close &&
+      targetSpeed < 1 &&
+      speed < 1.2 &&
+      d < 14 &&
+      (target.waitingOn?.solid ||
+        (target.state === "knocked" && target.hitByPlayer));
     if (!target.yielding) {
-      s.close = close && s.siren ? s.close + dt : Math.max(0, s.close - 2 * dt);
-      if (s.close >= 3 || (s.close >= 1 && targetSpeed < 0.8 && d < 13))
+      s.blocked = boxed ? s.blocked + dt : 0;
+      s.close =
+        close && s.siren && d < range
+          ? s.close + dt
+          : Math.max(0, s.close - 2 * dt);
+      if (s.blocked >= 0.55) {
+        s.intercept = true;
         target.yielding = true;
+      } else if (
+        s.close >= pressure ||
+        (!target.fleeing && s.close >= 1 && targetSpeed < 0.8 && d < 13)
+      ) {
+        target.yielding = true;
+      }
     }
     if (target.yielding) {
       s.hold = close && speed < 1 && targetSpeed < 0.9 ? s.hold + dt : 0;
@@ -152,10 +186,19 @@ export function duty(scene, body, traffic) {
       : !s.siren
         ? "Press 7 for lights and siren"
         : s.close
-          ? "Stay close · " + Math.ceil(3 - s.close) + " s"
-          : "Close to 25 m · 7 toggles siren";
+          ? "Stay close · " + Math.ceil(pressure - s.close) + " s"
+          : target.fleeing
+            ? "Block the car or stay within 18 m for 6 s"
+            : "Close to 25 m · 7 toggles siren";
     display(
-      (target.yielding ? "Stopping" : s.ticket) + " · " + Math.round(d) + " m",
+      (target.yielding
+        ? s.intercept
+          ? "Vehicle contained"
+          : "Stopping"
+        : (target.fleeing ? "Fleeing · " : "") + s.ticket) +
+        " · " +
+        Math.round(d) +
+        " m",
       text,
       target.yielding ? "stop" : "follow",
       d,

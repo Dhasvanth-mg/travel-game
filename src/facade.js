@@ -170,8 +170,8 @@ function windows(canvas, variant, night) {
 }
 
 export function windowGlow(key) {
-  if (key === "shopfront") return facadeTexture("shopglow");
   if (key.startsWith("airport:")) return facadeTexture(key);
+  if (key === "shopfront") return facadeTexture("shopglow");
   if (!key.startsWith("facade")) return null;
   if (glows.has(key)) return glows.get(key);
   const canvas = atlas();

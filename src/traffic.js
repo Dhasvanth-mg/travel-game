@@ -230,6 +230,7 @@ export function traffic(
   function release(car) {
     if (!car) return;
     car.offender = false;
+    car.fleeing = false;
     car.yielding = false;
     if (setting === "off") remove(car);
   }
@@ -317,6 +318,7 @@ export function traffic(
     if (car.age - (car.struck ?? -1) < 0.3) return;
     car.struck = car.age;
     car.harm += hard;
+    if (car.offender && body.collisionFilterGroup === 2) car.hitByPlayer = true;
     const mine = contact.bi === car.body;
     const arm = mine ? contact.ri : contact.rj;
     const normal = contact.ni.scale(mine ? -1 : 1);
@@ -501,7 +503,8 @@ export function traffic(
       car.edge.limit,
       speedFor(car.edge.kind, level) * car.keen,
     );
-    if (car.offender) pace = car.edge.limit + 6;
+    const excess = car.fleeing ? 10 : car.offender ? 6 : 0;
+    if (car.offender) pace = car.edge.limit + excess;
     // Small arc samples have mild individual heading changes. Brake for
     // the whole radius using a comfortable lateral acceleration of 2.6 m/s².
     for (const { edge, at } of legs)
@@ -590,7 +593,7 @@ export function traffic(
         Math.sqrt(6.4 * Math.max(0, line - 0.35)),
         Math.max(0, line - 0.3) / dt,
       );
-    car.speed = Math.min(car.speed, car.edge.limit + (car.offender ? 6 : 0));
+    car.speed = Math.min(car.speed, car.edge.limit + excess);
     if (car.yielding) {
       car.speed = Math.min(car.speed, Math.max(0, initialSpeed - 5 * dt));
       if (car.holding)

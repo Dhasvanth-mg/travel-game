@@ -237,7 +237,9 @@ el("pause").onclick = () => {
     shiftDuty.state().stopped +
     " detained · " +
     shiftDuty.state().lost +
-    " lost";
+    " lost · " +
+    shiftDuty.state().takedowns +
+    " takedowns";
   const driftStats = slides.snapshot();
   el("driftStats").textContent =
     driftStats.total + " pts · Best slide " + driftStats.best;
@@ -486,7 +488,7 @@ onkeydown = (e) => {
   }
   if (k === "r") {
     restore(JSON.parse(initial));
-    message("West College Ave");
+    message("Drive reset");
   }
   try {
     if (k === "k") {
