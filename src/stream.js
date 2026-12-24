@@ -151,7 +151,7 @@ function mount(scene, tile) {
       };
     }
     if (m.color === null) pavementDetail(mesh.material, !tile.far);
-    if (m.color === 0xfff1c9) {
+    if ([0xfff1c9,0x25ec9b,0xff4324,0x3f98ff].includes(m.color)) {
       mesh.material.emissive.set(m.color);
       mesh.material.emissiveIntensity = night.value * 4;
       mesh.userData.lamp = true;

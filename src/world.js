@@ -1,3 +1,5 @@
+import {nearField,onField,fieldHeight,airways,alongStrip} from "./airfield.js";
+import {airportScene} from "./airport-buildings.js";
 import { lodge, furnish } from "./pavilion.js";
 import { frontage } from "./frontage.js";
 import { setOrigin, away } from "./projection.js";
@@ -83,7 +85,9 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   const climate = region(lat, lon);
   const yellow = yellowCentre(lat, lon);
   const outlines = [];
-  const segments = [...(geo?.around ?? roads)];
+  const site = nearField(x+50, z+50), lines = airways(x, z, geo);
+  if(site)geo??={around:[],blocks:[],footprints:[],areas:[]};
+  const segments = [...(geo?.around ?? roads)].filter(([a,b])=>!site||!onField((a[0]+b[0])/2,(a[1]+b[1])/2));
   if (!geo && Math.max(Math.abs(x + 50), Math.abs(z + 50)) >= 450) {
     for (let i = -1; i <= 1; i++) {
       const u = x + i * 100,
@@ -100,8 +104,8 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
         ]);
     }
   }
-  const shaped = elevate(segments, dem);
-  const sample = matchEdges(shaped.terrain, anchors);
+  const shaped = elevate(segments, site ? fieldHeight(dem) : dem);
+  const sample = matchEdges(site ? fieldHeight(shaped.terrain) : shaped.terrain, anchors);
   const near = shaped.roads.filter(
     ([[a, b], [c, d]]) =>
       Math.max(a, c) >= x - 14 &&
@@ -114,7 +118,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   // Trees and lamp posts are solid, but give way to Google's own.
   const plant = (items) => {
     solids = furniture;
-    details(x, z, items, sample, add, slab);
+    details(x,z,site||lines.length?items.filter(({u,v})=>!onField(u,v)&&!alongStrip(u,v,lines)):items,sample,add,slab);
     solids = boxes;
   };
   if (!far) {
@@ -188,7 +192,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   const under = [];
 
   (geo?.blocks ?? lots.get(key) ?? []).forEach(({ pts, i, height, color }) => {
-    if (sites.covers(pts)) return;
+    if (sites.covers(pts)||site&&pts.some(([u,v])=>onField(u,v))) return;
     outlines.push(pts);
     const levels = pts.map(([x, z]) => sample(x, z)),
       base = Math.min(...levels) - 1;
@@ -382,6 +386,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
     if (!far) furnish(lodge, slab);
   }
 
+  if(lines.length||site)airportScene({x,z,slab,box,add,sample,outlines,lines,far});
   const spans = decks(near, sample, { x, z, size, add, yellow });
 
   const meshes = [];
@@ -409,6 +414,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
   const stripes = far ? [] : geo ? streetCrossings(geo.paths, streetsHere) : away ? [] : crossings;
   const controls = controlPlan(streetsHere, away ? [] : markers, stripes, lat, lon);
   const map = {
+    airways:lines,
     controls: controls.filter(
       ({ x: u, z: v }) => u >= x && u < x + size && v >= z && v < z + size,
     ),
@@ -442,6 +448,7 @@ export function generate(key, geo, dem, { far = false, anchors = [] } = {}) {
       far ? 256 : 1024,
       yellow,
       controls,
+      lines,
     ),
     ...groundCover(geo?.areas ?? [], x, z, size),
   };

@@ -1,3 +1,4 @@
+import { paintAirfield } from "./airfield.js";
 import { closest } from "./routes.js";
 import { away } from "./projection.js";
 import * as C from "cannon-es";
@@ -114,6 +115,7 @@ export function pavement(
   resolution = 1024,
   yellow = true,
   controls = [],
+  airways = [],
 ) {
   const canvas = new OffscreenCanvas(resolution, resolution);
   const ctx = canvas.getContext("2d");
@@ -347,5 +349,6 @@ export function pavement(
     } else ctx.fillRect(-0.28, from, 0.35, to - from);
     ctx.restore();
   }
+  paintAirfield(ctx, left, top, airways);
   return canvas.transferToImageBitmap();
 }

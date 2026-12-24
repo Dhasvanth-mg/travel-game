@@ -27,7 +27,7 @@ try {
   await p.keyboard.press("ArrowRight");
   await p.keyboard.press("m");
   await p.waitForSelector("#sheet[data-scale]");
-  assert.equal(await p.locator("#presets button").count(), 5);
+  assert.equal(await p.locator("#presets button").count(), 7);
   await p.keyboard.press("Escape");
   await p.keyboard.press("y");
   await p.keyboard.press("k");

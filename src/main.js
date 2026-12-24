@@ -1,3 +1,4 @@
+import { siteArrival, alongStrip } from "./airfield.js";
 import { drift } from "./drift.js";
 import { duty } from "./duty.js";
 import { patrol } from "./patrol.js";
@@ -600,7 +601,16 @@ function land() {
     z = landing.z,
     heading = 0,
     deck = null;
-  if (hit && hit.gap < 220) {
+  const arrivalStrip = siteArrival(x, z);
+  const strip = alongStrip(
+    x,
+    z,
+    stream.maps().flatMap((t) => t.airways ?? []),
+  );
+  if (arrivalStrip) heading = arrivalStrip.heading;
+  else if (strip)
+    heading = Math.atan2(strip.a[0] - strip.b[0], strip.a[1] - strip.b[1]);
+  else if (hit && hit.gap < 220) {
     const [a, b, , , profile] = hit.segment;
     let dx = b[0] - a[0],
       dz = b[1] - a[1];
@@ -637,7 +647,12 @@ function land() {
   others.clear();
   pendingHeight = { arrived: true, car: { clearance: 0.9 }, foot: {} };
   landing = null;
-  message(hit && hit.gap < 220 ? "Arrived" : "Arrived · No mapped road here");
+  message(
+    arrivalStrip?.label ??
+      ((hit && hit.gap < 220) || strip
+        ? "Arrived"
+        : "Arrived · No mapped road here"),
+  );
 }
 function frame(t) {
   const pad = gamepad(
