@@ -1,3 +1,4 @@
+import { duty } from "./duty.js";
 import { patrol } from "./patrol.js";
 import { indicators } from "./indicators.js";
 import { approachLane } from "./controls.js";
@@ -139,6 +140,7 @@ const others = traffic(scene, stream, {
       Math.hypot(driver.x - car.position.x, driver.z - car.position.z),
     ),
 });
+const shiftDuty = duty(scene, body, others);
 const trip = trips(stream, plan, message, audioFx.chime, payload);
 const shop = garage(renderer, scene);
 el("garageBack").addEventListener("click", () => menu.close());
@@ -172,6 +174,7 @@ const replay = playback({
   signs,
   rules,
   police,
+  shiftDuty,
 });
 const struck = new WeakMap();
 car.addEventListener("collide", ({ body: other, contact }) => {
@@ -226,6 +229,11 @@ el("pause").onclick = () => {
   const chase = police.state();
   el("patrolLog").textContent =
     chase.stops + " stops · " + chase.escapes + " escapes";
+  el("shiftStats").textContent =
+    shiftDuty.state().stopped +
+    " detained · " +
+    shiftDuty.state().lost +
+    " lost";
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
@@ -265,6 +273,7 @@ function restore(s) {
   signals.select(0);
   replay.clear();
   harm.restore(s.damage);
+  shiftDuty.restore(s.duty);
   others.clear();
   nextFix = 0;
   pendingHeight = s;
@@ -305,6 +314,7 @@ const snapshot = () =>
     trafficClock: trafficClock.value,
     rules: rules.snapshot(),
     police: police.snapshot(),
+    duty: shiftDuty.snapshot(),
     pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
@@ -366,7 +376,16 @@ onkeydown = (e) => {
     e.preventDefault();
     signals.select(k === "arrowleft" ? -1 : k === "arrowright" ? 1 : 2);
   }
-  if (k === "5" && !walking) police.begin();
+  if (k === "6" && !walking) {
+    police.cancel(rules.snapshot().total);
+    shiftDuty.toggle();
+    if (!shiftDuty.state().active) message("Off duty");
+  }
+  if (k === "7") shiftDuty.beacon();
+  if (k === "5" && !walking) {
+    if (shiftDuty.state().active) shiftDuty.toggle();
+    police.begin();
+  }
   if (k === " " && walking) jump();
   if (walking && indoors && k === "1") {
     shelter.toggle();
@@ -605,6 +624,7 @@ function land() {
   car.velocity.setZero();
   car.angularVelocity.setZero();
   // Nothing may already be sitting where the car has just arrived.
+  shiftDuty.restore(s.duty);
   others.clear();
   pendingHeight = { arrived: true, car: { clearance: 0.9 }, foot: {} };
   landing = null;
@@ -753,6 +773,7 @@ function frame(t) {
       state,
       others.cars().concat(pedestrians),
       false,
+      shiftDuty.state().active,
     );
   } else {
     guidance(null);
@@ -763,10 +784,20 @@ function frame(t) {
       rules.snapshot(),
       others.cars().concat(pedestrians),
       true,
+      shiftDuty.state().active,
     );
   }
   police.render(origin);
+  shiftDuty.update(
+    elapsed,
+    car.position,
+    car.quaternion.vmult({ x: 0, y: 0, z: -1 }),
+    Math.hypot(car.velocity.x, car.velocity.z),
+    walking,
+    origin,
+  );
   plan.state.unit = police.state().unit;
+  plan.state.offender = shiftDuty.unit();
   others.render(origin);
   crowd.render(
     origin,
@@ -857,7 +888,10 @@ function frame(t) {
   const side = car.vectorToLocalFrame(car.velocity).x;
   audioFx.update({
     rpm: drive.rpm,
-    siren: police.state().unit?.distance,
+    siren:
+      shiftDuty.state().active && shiftDuty.state().siren
+        ? 10
+        : police.state().unit?.distance,
     speed: Math.hypot(car.velocity.x, car.velocity.z),
     throttle:
       !walking && !drive.braking

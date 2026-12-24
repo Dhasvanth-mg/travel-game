@@ -5,8 +5,7 @@ import { model } from "./traffic.js";
 import { assembly } from "./vehicle.js";
 import { pursuit } from "./pursuit.js";
 
-function cruiser() {
-  const car = model(0x10192a);
+export function cruiser(car = model(0x10192a)) {
   const red = new T.MeshBasicMaterial(),
     blue = new T.MeshBasicMaterial();
   const dark = new T.MeshStandardMaterial({ color: 0x172230 });
@@ -69,10 +68,15 @@ function cruiser() {
   });
   return {
     car,
-    flash(time) {
+    flash(time, active = true) {
       const left = time % 0.64 < 0.32;
-      beams[0].visible = left;
-      beams[1].visible = !left;
+      beams[0].visible = active && left;
+      beams[1].visible = active && !left;
+      if (!active) {
+        red.color.set(0x55030c);
+        blue.color.set(0x062052);
+        return;
+      }
       red.color.set(left ? 0xff1013 : 0x55030c).multiplyScalar(left ? 5 : 1);
       blue.color.set(!left ? 0x166cff : 0x062052).multiplyScalar(left ? 1 : 5);
     },
@@ -153,6 +157,11 @@ export function patrol(scene, stream) {
       toggle.checked = true;
       chase.begin();
     },
+    cancel(total) {
+      const { stops, escapes } = chase.state();
+      chase.restore({ stops, escapes, count: total });
+      sync();
+    },
     state: chase.state,
     render,
     restore(save, total) {
@@ -161,9 +170,17 @@ export function patrol(scene, stream) {
       sync();
     },
     snapshot: () => ({ enabled: toggle.checked, data: chase.state() }),
-    update(dt, p, speed, state, obstacles, walking) {
+    update(dt, p, speed, state, obstacles, walking, duty) {
       if (dt > 0)
-        chase.update(dt, p, speed, state, obstacles, toggle.checked, walking);
+        chase.update(
+          dt,
+          p,
+          speed,
+          state,
+          obstacles,
+          toggle.checked && !duty,
+          walking,
+        );
       sync();
     },
   };

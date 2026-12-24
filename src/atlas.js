@@ -131,6 +131,7 @@ export function atlas(place, clear) {
       here,
       parked,
       unit,
+      offender,
       roads,
       outlines,
       target,
@@ -305,6 +306,7 @@ export function atlas(place, clear) {
       ctx.restore();
     }
     if (target) marker(target, "#ffb252");
+    if (offender) marker([offender.x, offender.z], "#ff604b");
     if (unit) marker([unit.x, unit.z], "#56bbff");
     if (parked) marker([parked.x, parked.z], "#a5effb", "P");
     marker(here, "#ffb252", "arrow");

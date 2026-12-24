@@ -19,6 +19,10 @@ Press 5 and drive to try a police pursuit. Hold Up Arrow to look back.
 Stop near the patrol for three seconds or hold a 100 m lead for six.
 Escape opens the police toggle and the record for this drive.
 
+Press 6 to drive the police cruiser and 7 to toggle lights and siren.
+Stay within 25 m of the marked speeder for three seconds with the
+siren on. Stop nearby for two seconds. Press 6 to end your shift.
+
 Press I to visit the garage. Choose a load and press O while stopped to
 start a delivery. Stop within 9 m of the marker and press O to unload.
 J starts a timed trip. X cancels. Press Q to replay your drive.

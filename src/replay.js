@@ -25,6 +25,7 @@ export function playback({
   rules,
   signs,
   police,
+  shiftDuty,
 }) {
   const controls = el("replay"),
     slider = el("timeline");
@@ -177,6 +178,13 @@ export function playback({
       trafficLights,
       patrol: police.state().unit ? { ...police.state().unit } : null,
       flash: police.state().timer,
+      duty: shiftDuty.state().active
+        ? {
+            active: true,
+            clock: shiftDuty.state().clock,
+            siren: shiftDuty.state().siren,
+          }
+        : null,
       signals: rules.time(),
     });
     while (frames[0].time < clock - Number(duration.value)) frames.shift();
@@ -240,6 +248,7 @@ export function playback({
       ({ frames, markers } = liveTape);
       liveTape = null;
     }
+    shiftDuty.replay(shiftDuty.state());
     controls.hidden = true;
     el("hud").hidden = previousHUD;
     audioFx.quiet(false);
@@ -290,6 +299,7 @@ export function playback({
     terrainRoot.position.copy(origin).negate();
     rules.step(0);
     signs(focus, origin, a.signals);
+    shiftDuty.replay(a.duty);
     police.render(origin, a.patrol ?? null, a.flash);
     // Only draw recorded poses. Live Cannon bodies stay at their original locations.
     const next = new Set();

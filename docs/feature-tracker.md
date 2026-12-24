@@ -204,3 +204,15 @@ In progress. Locate the current visual refinement branch, compare its scope with
 Police checkpoint. Two violations within 40 seconds, prolonged excessive speed or 5 dispatches a marked patrol with a distance-sensitive siren and flashing light bar. The car follows a distance-sampled trail with braking for bends and other traffic. Added rear view on Up Arrow, map markers, stopping and escape timers, a menu toggle and counts, saves and replay poses. Offline Chrome drove a practice chase, saved, reset, resumed and pulled over. The patrol closed from 38 m to 7 m. Unit checks covered an automatic call, a right-angle turn and escape. The signal drive also passed. The patrol follows the vehicle trail, with no coordinated roadblocks or citywide police routing.
 
 Branch review. The local and remote branches were main and feel-teleport-buildings. No branch named visual-refinement was present. The visual changes in 075516c include daylight, camera, post-processing and dense-city rendering. The tip 1a527c8 has no unique commits relative to main, which was 19 commits ahead at inspection. Reviewed the integrated result in the driving and rear-view captures. No merge or change to that branch was needed.
+
+### Recheck visual refinement
+
+In progress. Refresh the remote branch list now, inspect any newly published visual work and compare it with the pursuit checkpoint and remaining changes. Verify the branch state before reporting.
+
+### Playable cop mode
+
+In progress. Let the player drive a marked cruiser, identify an offending vehicle in moving traffic, pursue and stop it, and get another call. Provide a clear target and result, allow a stop by containment as well as a chase, and check reset, traffic settings and save behavior. Verify in a driving test. Retain the other open requests.
+
+Recheck result. A new remote branch visual-refinements appeared at 1f68307, based on the macos work. Fetched it and built an isolated archive. Its offline Chrome views test passed and the evening and hood images showed working street lighting, lit shops and a revised bonnet view. A merge simulation against 97dd5e2 reported a tracker conflict only. No merge was requested or performed. Performance on physical graphics hardware, night lighting during replays and the branch's reported intermittent cache behavior remain unverified.
+
+Cop mode built. Press 6 to go on or off duty and 7 for lights and siren. Speeders use the traffic lane graph, obey queues and can be stopped by holding close with the siren or by blocking their progress. The orange marker, minimap and call display identify the target. Stop nearby for two seconds to complete a detention. Saved calls restore to a nearby directed edge. The game runs the target even when ambient traffic is off. npm run test:chase passed both roles. The officer test caught a 60 km/h car in a 40 zone, finished the stop at 12 m, got the next call and went off duty. The traffic and trips test passed. Calls are simulated speeding incidents. Restoring a call can change the exact lane, and an unavailable road can require a replacement call.

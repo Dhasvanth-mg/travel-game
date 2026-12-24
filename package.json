@@ -11,7 +11,7 @@
     "package": "npm run build && python tools/package_game.py",
     "test:package": "npm run build && python tools/package_game.py --test",
     "test:live": "npm run build && node tests/realtime.js",
-    "test:chase": "npm run build && node tests/chase.js",
+    "test:chase": "npm run build && node tests/chase.js && node tests/officer.js",
     "test:signals": "npm run build && node tests/signals.js",
     "test:outage": "npm run build && node tests/outage.js",
     "test:roads": "node tests/road-survey.js",
