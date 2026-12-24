@@ -160,6 +160,126 @@ const rank = (values, share) =>
     Math.min(values.length - 1, Math.floor(values.length * share))
   ];
 
+// Compare the photographed ground with nearby mapped roads. Each sample is the
+// total lift that would put Google's surface on the road at that point.
+export function groundSamples(maps, at, offset, focus, shown, reach = 150) {
+  // Google's mesh is solid under a bridged-over road, so it says nothing
+  // about the ground there.
+  const hidden = [];
+  for (const map of maps)
+    for (const ring of map.under ?? []) {
+      const xs = ring.map((p) => p[0]),
+        zs = ring.map((p) => p[1]);
+      const box = [
+        Math.min(...xs) - 20,
+        Math.max(...xs) + 20,
+        Math.min(...zs) - 20,
+        Math.max(...zs) + 20,
+      ];
+      if (
+        box[0] <= focus.x + reach &&
+        box[1] >= focus.x - reach &&
+        box[2] <= focus.z + reach &&
+        box[3] >= focus.z - reach
+      )
+        hidden.push({ ring, box });
+    }
+  const covered = (x, z) =>
+    hidden.some(
+      ({ ring, box }) =>
+        x >= box[0] &&
+        x <= box[1] &&
+        z >= box[2] &&
+        z <= box[3] &&
+        (inside(x, z, ring) ||
+          ring.some(
+            (p, i) => i && closest([x, z], [[ring[i - 1], p]])?.gap < 20,
+          )),
+    );
+  const samples = [];
+  for (const map of maps)
+    for (const [a, b, , , profile] of map.roads) {
+      if (profile?.deck || profile?.tunnel || !profile?.h) continue;
+      if (
+        Math.min(a[0], b[0]) > focus.x + reach ||
+        Math.max(a[0], b[0]) < focus.x - reach ||
+        Math.min(a[1], b[1]) > focus.z + reach ||
+        Math.max(a[1], b[1]) < focus.z - reach
+      )
+        continue;
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < 1) continue;
+      for (let s = Math.min(length / 2, 4); s < length; s += 8) {
+        const t = s / length;
+        const x = a[0] + (b[0] - a[0]) * t,
+          z = a[1] + (b[1] - a[1]) * t;
+        if (Math.hypot(x - focus.x, z - focus.z) > reach || covered(x, z))
+          continue;
+        const y = at(x - offset.x, z - offset.z);
+        if (y === undefined) continue;
+        const need =
+          shown + profile.h[0] + (profile.h[1] - profile.h[0]) * t - y;
+        samples.push({ x, z, need });
+      }
+    }
+  return samples;
+}
+
+// One lift for the area and one for each square with enough agreeing readings.
+// A lone tree or parked car must not bend the ground; squares left out are
+// filled from their neighbours.
+export function fitGround(samples) {
+  if (samples.length < 8) return null;
+  // Favour the lower readings: parked cars and trees sit above the ground.
+  const level = rank(
+    samples.map((s) => s.need),
+    0.65,
+  );
+  const found = new Map();
+  for (const { x, z, need } of samples) {
+    if (Math.abs(need - level) > 12) continue;
+    const key = Math.floor(x / SHIFT_STEP) + "," + Math.floor(z / SHIFT_STEP);
+    if (!found.has(key)) found.set(key, []);
+    found.get(key).push(need);
+  }
+  const cells = new Map();
+  for (const [key, values] of found)
+    if (values.length >= 3) cells.set(key, rank(values, 0.65));
+  return { level, cells };
+}
+
+// A survey costs two renders and two readbacks. Once the fit has settled,
+// standing still over the same tiles and roads can reuse the last answer.
+export function surveyGate(refresh = 4000) {
+  let last = null;
+  return {
+    reuse(now, focus, content) {
+      if (
+        !last ||
+        !last.settled ||
+        last.content !== content ||
+        now - last.time >= refresh ||
+        Math.hypot(focus.x - last.x, focus.z - last.z) >= 4
+      )
+        return null;
+      return last.solid;
+    },
+    record(now, focus, content, solid, correction) {
+      last = {
+        time: now,
+        x: focus.x,
+        z: focus.z,
+        content,
+        solid,
+        settled: Math.abs(correction) < 0.25,
+      };
+    },
+    reset() {
+      last = null;
+    },
+  };
+}
+
 // Google Photorealistic 3D Tiles supply the buildings. Driving, collisions and
 // the street surface still come from the generated world underneath.
 export function googleBuildings(
@@ -226,7 +346,12 @@ export function googleBuildings(
     corner = [0, 0],
     bend = [0, 0],
     stale = true,
-    square = "";
+    square = "",
+    // Counts changes to the loaded models, which make a survey out of date.
+    models = 0,
+    surveys = 0,
+    hiding = false;
+  const gate = surveyGate();
   const probe = heightProbe(renderer),
     // How far Google must move in each square of ground to meet ours.
     cells = new Map(),
@@ -242,7 +367,9 @@ export function googleBuildings(
       : [mesh.material];
     for (const material of materials) material.color?.copy(tint);
   }
-  tiles.addEventListener("load-model", ({ scene: model }) =>
+  tiles.addEventListener("dispose-model", () => models++);
+  tiles.addEventListener("load-model", ({ scene: model }) => {
+    models++;
     model.traverse((mesh) => {
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
@@ -252,10 +379,11 @@ export function googleBuildings(
         ? mesh.material
         : [mesh.material];
       for (const material of materials) material.onBeforeCompile = cutStreet;
-    }),
-  );
+    });
+  });
   // Cached models can return to view after a day/night transition.
   tiles.addEventListener("tile-visibility-change", ({ scene, visible }) => {
+    models++;
     if (visible) scene?.traverse(applyTint);
   });
   tiles.addEventListener("load-error", ({ tile }) => {
@@ -281,6 +409,7 @@ export function googleBuildings(
       Math.hypot(previous.x - focus.x, previous.z - focus.z) > 150
     ) {
       check = coverage();
+      gate.reset();
       cells.clear();
       fitted = false;
       lift = guess;
@@ -301,56 +430,22 @@ export function googleBuildings(
     tiles.group.updateMatrixWorld(true);
   }
 
-  // Compare the photographed ground with the road being driven on.
+  // Move toward the fit. Returns how far it was out, or null without one.
   function align(at, offset, focus, shown) {
-    const found = new Map(),
-      all = [];
-    // Google's mesh is solid under a bridged-over road, so it says nothing
-    // about the ground there.
-    const hidden = stream.maps().flatMap((m) => m.under ?? []);
-    const covered = (x, z) =>
-      hidden.some(
-        (ring) =>
-          inside(x, z, ring) ||
-          ring.some(
-            (p, i) => i && closest([x, z], [[ring[i - 1], p]])?.gap < 20,
-          ),
-      );
-    for (const map of stream.maps())
-      for (const [a, b, , , profile] of map.roads) {
-        if (profile?.deck || profile?.tunnel || !profile?.h) continue;
-        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (length < 1) continue;
-        for (let s = Math.min(length / 2, 4); s < length; s += 8) {
-          const t = s / length;
-          const x = a[0] + (b[0] - a[0]) * t,
-            z = a[1] + (b[1] - a[1]) * t;
-          if (Math.hypot(x - focus.x, z - focus.z) > 150 || covered(x, z))
-            continue;
-          const y = at(x - offset.x, z - offset.z);
-          if (y === undefined) continue;
-          const need =
-            shown + profile.h[0] + (profile.h[1] - profile.h[0]) * t - y;
-          all.push(need);
-          const key =
-            Math.floor(x / SHIFT_STEP) + "," + Math.floor(z / SHIFT_STEP);
-          if (!found.has(key)) found.set(key, []);
-          found.get(key).push(need);
-        }
-      }
-    if (all.length < 8) return false;
-    // Favour the lower readings: parked cars and trees sit above the ground.
-    const d = rank(all, 0.65) - lift;
+    const fit = fitGround(
+      groundSamples(stream.maps(), at, offset, focus, shown),
+    );
+    if (!fit) return null;
+    const d = fit.level - lift;
     const next = lift + (!fitted || Math.abs(d) > 4 ? d : d * 0.3);
     // Coarse whole-globe tiles can be kilometres out. Following one would move
     // the city out of view, and nothing finer would ever load.
-    if (Math.abs(next - guess) > 200) return false;
+    if (Math.abs(next - guess) > 200) return null;
     lift = next;
     fitted = true;
     stale = true;
-    for (const [key, values] of found) {
-      const value = rank(values, 0.65),
-        old = cells.get(key);
+    for (const [key, value] of fit.cells) {
+      const old = cells.get(key);
       cells.set(key, old === undefined ? value : (old + value) / 2);
     }
     // Keep visual offsets local to the current camera, including the margin
@@ -364,7 +459,7 @@ export function googleBuildings(
       )
         cells.delete(key);
     }
-    return true;
+    return d;
   }
 
   // Lay the known squares out around the player and fill the gaps between.
@@ -403,7 +498,7 @@ export function googleBuildings(
     bend = [(cx + 0.5) * SHIFT_STEP, (cz + 0.5) * SHIFT_STEP];
   }
 
-  async function survey(t, offset, focus) {
+  async function survey(t, offset, focus, content) {
     busy = true;
     const from = offset.clone(),
       at = { x: focus.x, z: focus.z },
@@ -418,11 +513,17 @@ export function googleBuildings(
         probe(tiles.group, x, z, true),
         probe(tiles.group, x, z, false),
       ]);
-      if (snapshot !== check || !align(bottom, from, at, shown)) return;
+      if (snapshot !== check) return;
+      const correction = align(bottom, from, at, shown);
+      // With too few road points (a car park, an airfield) keep checking for
+      // buildings, provided the height was fitted earlier.
+      if (correction === null && !fitted) return;
       const grid = Array.from({ length: 17 * 17 }, (_, i) =>
         top(x + 10 * ((i % 17) - 8), z + 10 * (Math.floor(i / 17) - 8)),
       );
-      if (isSolid(grid, 17)) check(t, true);
+      const solid = isSolid(grid, 17);
+      if (solid) check(t, true);
+      gate.record(t, at, content, solid, correction ?? 0);
     } catch (e) {
       console.warn("Height survey failed", e.message);
     } finally {
@@ -456,14 +557,23 @@ export function googleBuildings(
     if (!failed && !busy && tiles.visibleTiles.size && t > measured) {
       measured =
         t + (state.active ? 900 : state.status === "loading" ? 400 : 1400);
-      void survey(t, offset, focus);
+      const content = models + ":" + stream.revision();
+      const solid = gate.reuse(t, focus, content);
+      if (solid === null) {
+        credit.dataset.surveys = ++surveys;
+        void survey(t, offset, focus, content);
+      } else if (solid) check(t, true);
     }
     tiles.group.visible = state.active;
     clip.uHybrid.value = +state.active;
-    generated.traverse((m) => {
-      if (m.isMesh)
-        m.visible = !state.active || !!m.userData.ground || !!m.userData.span;
-    });
+    // Restore once after leaving Google view, then leave the scene alone.
+    if (state.active || hiding)
+      generated.traverse((m) => {
+        if (m.isMesh)
+          m.visible =
+            !state.active || !!m.userData.ground || !!m.userData.span;
+      });
+    hiding = state.active;
     if (state.active) {
       const x = Math.round(focus.x / 20) * 20,
         z = Math.round(focus.z / 20) * 20;

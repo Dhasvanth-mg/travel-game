@@ -80,7 +80,14 @@ export function paintStreets(roads, x, z, base, under = []) {
   // height: the footprints of buildings the game draws itself. Green is where
   // the game's ground stays level; elsewhere it sits just under Google's.
   mask.ctx.globalCompositeOperation = "lighter";
-  for (const [a, b, , , profile] of roads) {
+  const near = roads.filter(
+    ([a, b]) =>
+      Math.min(a[0], b[0]) < left + SPAN + 30 &&
+      Math.max(a[0], b[0]) > left - 30 &&
+      Math.min(a[1], b[1]) < top + SPAN + 30 &&
+      Math.max(a[1], b[1]) > top - 30,
+  );
+  for (const [a, b, , , profile] of near) {
     stroke(mask.ctx, a, b, roadWidth(profile) + CUT_EXTRA, "#f00");
     stroke(mask.ctx, a, b, roadWidth(profile) + 15, "#0f0");
   }
@@ -103,7 +110,7 @@ export function paintStreets(roads, x, z, base, under = []) {
   };
   // Highest last, so that a bridge wins where it crosses a street.
   const level = (r) => r[4]?.h ?? [base, base];
-  const ordered = [...roads].sort(
+  const ordered = [...near].sort(
     (p, q) => level(p)[0] + level(p)[1] - level(q)[0] - level(q)[1],
   );
   for (const road of ordered) {
