@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { local, at, length, fieldHeight } from "../src/airfield.js";
+import { installedBrowser } from "./browser.js";
 const profile = fieldHeight(() => -10);
 for (let i = 0; i < length; i += 10) {
   assert(Math.abs(profile(...at(i, 0)) - profile(...at(i + 10, 0))) < 0.061);
@@ -12,7 +13,7 @@ for (let i = 0; i < length; i += 10) {
 }
 const online = process.argv.includes("--online");
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...installedBrowser(),
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
