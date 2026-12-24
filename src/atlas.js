@@ -130,6 +130,7 @@ export function atlas(place, clear) {
       bearing,
       here,
       parked,
+      unit,
       roads,
       outlines,
       target,
@@ -304,6 +305,7 @@ export function atlas(place, clear) {
       ctx.restore();
     }
     if (target) marker(target, "#ffb252");
+    if (unit) marker([unit.x, unit.z], "#56bbff");
     if (parked) marker([parked.x, parked.z], "#a5effb", "P");
     marker(here, "#ffb252", "arrow");
     const metres =

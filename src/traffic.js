@@ -30,7 +30,7 @@ blinking.color.multiplyScalar(3);
 brakeRed.color.multiplyScalar(3);
 const up = new C.Vec3(0, 1, 0);
 
-function model(color) {
+export function model(color) {
   const { body, wheels } = vehicle({ bare: true });
   wheels.forEach((wheel, i) => {
     wheel.position.set(i % 2 ? 0.86 : -0.86, -0.34, i < 2 ? -1.34 : 1.34);

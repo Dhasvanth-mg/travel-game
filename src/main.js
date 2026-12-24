@@ -1,3 +1,4 @@
+import { patrol } from "./patrol.js";
 import { indicators } from "./indicators.js";
 import { approachLane } from "./controls.js";
 import { roadSigns } from "./road-signs.js";
@@ -68,6 +69,7 @@ if (landing) {
 }
 const stream = district(terrainRoot);
 const rules = roadRules(stream);
+const police = patrol(scene, stream);
 const signs = roadSigns(scene, stream, rules);
 const guidance = rulePanel();
 const signals = indicators();
@@ -169,6 +171,7 @@ const replay = playback({
   lights,
   signs,
   rules,
+  police,
 });
 const struck = new WeakMap();
 car.addEventListener("collide", ({ body: other, contact }) => {
@@ -220,6 +223,9 @@ el("pause").onclick = () => {
         .map(([name, count]) => name + " × " + count)
         .join(" · ")
     : "No violations recorded this drive";
+  const chase = police.state();
+  el("patrolLog").textContent =
+    chase.stops + " stops · " + chase.escapes + " escapes";
   menu.showModal();
 };
 el("continue").onclick = () => menu.close();
@@ -255,6 +261,7 @@ function restore(s) {
   shop.restore(s.setup);
   trip.restore(s.trip);
   rules.restore(s.rules);
+  police.restore(s.police, s.rules?.total);
   signals.select(0);
   replay.clear();
   harm.restore(s.damage);
@@ -297,6 +304,7 @@ const snapshot = () =>
     population: el("population").value,
     trafficClock: trafficClock.value,
     rules: rules.snapshot(),
+    police: police.snapshot(),
     pavilionLights: shelter?.powered(),
     waypoint: plan.state.waypoint,
     view,
@@ -358,6 +366,7 @@ onkeydown = (e) => {
     e.preventDefault();
     signals.select(k === "arrowleft" ? -1 : k === "arrowright" ? 1 : 2);
   }
+  if (k === "5" && !walking) police.begin();
   if (k === " " && walking) jump();
   if (walking && indoors && k === "1") {
     shelter.toggle();
@@ -514,6 +523,7 @@ function obstacles() {
       z: foot.position.z,
       walker: true,
     });
+  if (police.state().unit) list.push({ ...police.state().unit, solid: true });
   return list;
 }
 // Put the car in the nearest driving lane, facing the place that was asked for.
@@ -736,7 +746,27 @@ function frame(t) {
       others.cars().concat(pedestrians),
     );
     guidance(state);
-  } else guidance(null);
+    police.update(
+      elapsed,
+      car.position,
+      Math.hypot(car.velocity.x, car.velocity.z),
+      state,
+      others.cars().concat(pedestrians),
+      false,
+    );
+  } else {
+    guidance(null);
+    police.update(
+      elapsed,
+      car.position,
+      0,
+      rules.snapshot(),
+      others.cars().concat(pedestrians),
+      true,
+    );
+  }
+  police.render(origin);
+  plan.state.unit = police.state().unit;
   others.render(origin);
   crowd.render(
     origin,
@@ -780,6 +810,13 @@ function frame(t) {
         camera.rotateX(-0.115);
       }
     }
+  } else if (keys.arrowup) {
+    camera.position
+      .set(0, 1.32, 1.5)
+      .applyQuaternion(body.quaternion)
+      .add(body.position);
+    camera.rotation.set(-0.125, Math.PI, 0, "YXZ");
+    camera.quaternion.premultiply(body.quaternion);
   } else if (arrivalView) {
     const { angle } = arrivalView;
     camera.position
@@ -816,10 +853,11 @@ function frame(t) {
   harm.update(elapsed, origin);
   lighting.follow(camera, walking ? camera.position : body.position);
   const speed = Math.round(Math.hypot(car.velocity.x, car.velocity.z) * 3.6);
-  const inside = !walking && view.mode === 2;
+  const inside = !walking && !keys.arrowup && view.mode === 2;
   const side = car.vectorToLocalFrame(car.velocity).x;
   audioFx.update({
     rpm: drive.rpm,
+    siren: police.state().unit?.distance,
     speed: Math.hypot(car.velocity.x, car.velocity.z),
     throttle:
       !walking && !drive.braking

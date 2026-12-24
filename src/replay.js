@@ -24,6 +24,7 @@ export function playback({
   lights,
   rules,
   signs,
+  police,
 }) {
   const controls = el("replay"),
     slider = el("timeline");
@@ -174,6 +175,8 @@ export function playback({
       poses,
       blink,
       trafficLights,
+      patrol: police.state().unit ? { ...police.state().unit } : null,
+      flash: police.state().timer,
       signals: rules.time(),
     });
     while (frames[0].time < clock - Number(duration.value)) frames.shift();
@@ -287,6 +290,7 @@ export function playback({
     terrainRoot.position.copy(origin).negate();
     rules.step(0);
     signs(focus, origin, a.signals);
+    police.render(origin, a.patrol ?? null, a.flash);
     // Only draw recorded poses. Live Cannon bodies stay at their original locations.
     const next = new Set();
     let index = 0;

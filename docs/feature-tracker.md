@@ -184,3 +184,23 @@ Traffic lights, signs and rules are built and verified for the tested approaches
 Road shape and streaming improvements are built and sampled. In four 500 m squares in Paris, Tokyo, Pittsburgh and San Francisco, the measured length of road above a 15% grade fell from 1,916 m to 25 m. Coverage changed from about 21.1 km to 21.8 km as missing spans and geometry were repaired. Sharp direction changes above 30 degrees on ordinary two-link bends fell from 55 to 6. These samples and the bridge and S-bend drives do not establish that every junction, steep road or tyre path is correct. Grade limits can flatten real hills. Long tunnels and more complex interchanges still need work.
 
 Global scenery and the follow-up are built with coverage limits. The international browser checks above, live Paris bridge and Tokyo arrivals, offline cache restore, moving imagery outage and portable build all passed. The optional paid 3D service remains untested with live credentials. Some areas use older, coarser satellite imagery. Buildings, signs, stop lines and signal timing are approximations. Local turn restrictions, protected phases and regional driving rules remain incomplete. The ZIP and both launchers are local build outputs. Reload an older game tab to use this version.
+
+### Police pursuits and airports
+
+In progress. Add a playable chase tied to driving violations with a visible pursuing vehicle, understandable ways to pull over or escape, feedback during the chase, and clean reset, pause and save behavior. Check pursuit on streamed roads, verify outcomes in driving tests and keep regular pushes. Also add an airport destination with a recognizable runway, markings, taxiways, passenger and aircraft details grounded in the available layout. Check the map, vehicle surface, visual result and portable build. Investigate which airfield data can be streamed beyond the featured airport. Full aviation simulation and the existing world and driving backlog remain open.
+
+### Continue pursuits and airfields
+
+In progress. Carry both features through implementation, playable checks, review of game captures, packaging and regular pushes. Check that the chase is easy to try and an airport is easy to find. Keep remaining simulation work open.
+
+### Drifting and Logitech wheel support
+
+In progress. Add rear-wheel handbraking, controllable slides and scoring with clear controls and checks against stationary or straight-line scoring. Add browser racing-wheel input with Logitech detection, axis and pedal setup, calibration, saved mapping, menu support and keyboard/controller fallback. Check physics, browser input and disconnects. Report physical device coverage separately. Keep pursuits and airports in scope.
+
+### Review visual refinement branch
+
+In progress. Locate the current visual refinement branch, compare its scope with main and inspect the rendered game or tests where available. Report useful improvements and conflicts with the ongoing work. Keep new work on main and preserve the separate branch. Pursuits, airports, drifting and wheel setup remain in scope.
+
+Police checkpoint. Two violations within 40 seconds, prolonged excessive speed or 5 dispatches a marked patrol with a distance-sensitive siren and flashing light bar. The car follows a distance-sampled trail with braking for bends and other traffic. Added rear view on Up Arrow, map markers, stopping and escape timers, a menu toggle and counts, saves and replay poses. Offline Chrome drove a practice chase, saved, reset, resumed and pulled over. The patrol closed from 38 m to 7 m. Unit checks covered an automatic call, a right-angle turn and escape. The signal drive also passed. The patrol follows the vehicle trail, with no coordinated roadblocks or citywide police routing.
+
+Branch review. The local and remote branches were main and feel-teleport-buildings. No branch named visual-refinement was present. The visual changes in 075516c include daylight, camera, post-processing and dense-city rendering. The tip 1a527c8 has no unique commits relative to main, which was 19 commits ahead at inspection. Reviewed the integrated result in the driving and rear-view captures. No merge or change to that branch was needed.

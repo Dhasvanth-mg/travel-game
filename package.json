@@ -6,11 +6,12 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "npm run build && node tests/routes.js && node tests/profile.js && node tests/bridge.js && node tests/bends.js && node tests/crossings.js && node tests/rules.js && node tests/passage.js && node tests/damage.js && node tests/projection.js && node tests/imagery.js && node tests/facades.js && node tests/tower.js && node tests/drive.js && node tests/terrain.js && node tests/play.js && node tests/distance.js && node tests/traffic.js && node tests/people.js && node tests/pavilion.js && node tests/google.js && node tests/feel.js",
+    "test": "npm run build && node tests/routes.js && node tests/profile.js && node tests/bridge.js && node tests/bends.js && node tests/crossings.js && node tests/rules.js && node tests/pursuit.js && node tests/passage.js && node tests/damage.js && node tests/projection.js && node tests/imagery.js && node tests/facades.js && node tests/tower.js && node tests/drive.js && node tests/terrain.js && node tests/play.js && node tests/distance.js && node tests/traffic.js && node tests/people.js && node tests/pavilion.js && node tests/google.js && node tests/feel.js",
     "build": "node tools/build.js",
     "package": "npm run build && python tools/package_game.py",
     "test:package": "npm run build && python tools/package_game.py --test",
     "test:live": "npm run build && node tests/realtime.js",
+    "test:chase": "npm run build && node tests/chase.js",
     "test:signals": "npm run build && node tests/signals.js",
     "test:outage": "npm run build && node tests/outage.js",
     "test:roads": "node tests/road-survey.js",

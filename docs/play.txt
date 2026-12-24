@@ -15,6 +15,10 @@ Stop before the line at red. Hold a full stop for one second at stop
 signs and yield to pedestrians and crossing traffic. Escape shows your
 violations. Signals are simulated. Some controls and limits are estimated.
 
+Press 5 and drive to try a police pursuit. Hold Up Arrow to look back.
+Stop near the patrol for three seconds or hold a 100 m lead for six.
+Escape opens the police toggle and the record for this drive.
+
 Press I to visit the garage. Choose a load and press O while stopped to
 start a delivery. Stop within 9 m of the marker and press O to unload.
 J starts a timed trip. X cancels. Press Q to replay your drive.

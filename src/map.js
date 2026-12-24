@@ -101,6 +101,7 @@ export function roadMap(stream) {
         yaw,
         bearing,
         parked,
+        unit: state.unit,
         roads,
         outlines,
         target,
@@ -168,6 +169,7 @@ export function roadMap(stream) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (target) dot(target, "#ffbc5f", "");
+    if (state.unit) dot([state.unit.x, state.unit.z], "#69c8ff", "★");
     if (parked) dot([parked.x, parked.z], "#bbe7fb", "P");
     ctx.save();
     ctx.translate(width / 2, height / 2);
